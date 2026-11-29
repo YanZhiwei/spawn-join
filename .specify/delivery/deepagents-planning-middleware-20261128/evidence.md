@@ -4,9 +4,13 @@
 - lane: feature
 - status: active
 - evidence_path: .specify/delivery/deepagents-planning-middleware-20261128/evidence.md
+- exploration_path: .specify/delivery/deepagents-planning-middleware-20261128/exploration.md
 - reviewed_head: 9067086b2788a03c544601e43cd758fd4c76c713
+- original_pr_head: 9067086b2788a03c544601e43cd758fd4c76c713
 - content_fingerprint: sha256:b149cbd597ca9c7f8b75a3da52d75b230b957a612d9ed1731c01feb2f037c03c
 - requirements_fingerprint: sha256:ec1d60e3d3eef0368e4a9d788488f7c7863596d5310b82901264cdc88bdb33d6
+- method_identity: builtin six-dimensional Review; no external method/config/resource selected
+- repository_checks: GitHub Actions run 46152025416; package matrix passed; Governance and gate regression failed on missing evidence fields and Quality Gate failed because governance=failure. Rerun pending after this metadata correction.
 - pr_body_path: .specify/delivery/deepagents-planning-middleware-20261128/pull-request.md
 - pull_request: https://github.com/YanZhiwei/spawn-join/pull/110
 - base_revision: 87e809f2b8d405c19d9bced4bfda89d018fa430e
