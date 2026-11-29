@@ -5,6 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: ralph:commands/speckit.ralph.run.md
+  version: 0.7.0
 ---
 
 # Spec Kit + Ralph bridge

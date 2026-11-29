@@ -29,9 +29,12 @@
 
 ## Decision
 
-- 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.2.3），使用 v0.4.10 发布 Catalog；
-  Bug 按 Bundle pin 安装为 1.0.1。历史 1.4.0 / Bug 1.0.2 观察不作为当前版本依据。
-- 当前交付组件由 v0.4.10 Bundle 管理；逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
+- 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.4.5，Bundle 最低要求 1.2.3），
+  使用 v0.7.0 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.4.5 实际安装随包补丁 1.0.2，
+  Bundle 记录同时保留请求 pin 与实际版本。
+- 当前交付组件由 v0.7.0 Bundle 管理；逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
+  v0.5.0 于 2026-11-26 安装后随 `811f665` 一并提交但未同步本文档，本次升级按实际 registry、
+  组件文件和固定 Tag 核对后补齐记录。
 - OpenCode 作为当前默认集成，Codex Delivery Skills 与 OpenCode 命令均由安装器注册；
   保留项目任务模板/核心技能定制，不另建路由门面。
 - 删除本项目手工拷贝的 sd、speckit-delivery 门面；不删除用户级共享文件或 Fireworks。
@@ -64,9 +67,12 @@ Close outcome 的历史 head/merge proof 和内部 slice/远端 publication grou
 历史，新增行为 eval 输入；v0.4.6 为 Docs Sync 增加项目 README 结构守卫、索引模板和
 `project_readme` 配置，默认 `auto`，不增加 runtime 字段、调度器或新审批层；v0.4.7 增加
 按需加载的专项审计指导，并强化既有 Explore/Diagnosis/Review/Simplify 的反证、不变量和
-消费者影响契约，不新增配置字段或编排器。不得用修改发布文件或降级全局 CLI 掩盖未来
-漂移。升级 Release 或改变宿主时重新执行隔离验证。用户级旧入口保留供其他项目使用，本项目使用 Bundle 管理的
-项目级命令。
+消费者影响契约，不新增配置字段或编排器。v0.5.0 注册 Spec Kit 扩展 Hook 与 8 个无参数适配
+命令，只复用原生工件，不新增 ticket、预算或审批；v0.6.0 增加逐阶段只读阅读复核、工件语言
+契约、审批来源和 `reviewed_head` 的仓库 CI 证据要求，三道正式 Gate 与原生 owner 不变；
+v0.7.0 增加引导安装脚本，不改变组件、Workflow、配置键或 runtime schema。不得用修改发布
+文件或降级全局 CLI 掩盖未来漂移。升级 Release 或改变宿主时重新执行隔离验证。用户级旧入口
+保留供其他项目使用，本项目使用 Bundle 管理的项目级命令。
 
 ## Verification and implementation status
 
@@ -122,6 +128,19 @@ v0.4.9 通过正式 Release 的 Bundle 更新路径安装，修复领域子目�
 治理输入的新鲜度变化。详情见
 [v0.4.9 evidence](../../../harness/evidence/delivery-v049-upgrade.md)。
 
+v0.5.0 于 2026-11-26 安装，但变更随 `811f665` 一并提交，安装指南与本文当前版本未同步；
+文档记录仍显示 v0.4.10。v0.7.0 升级前按组件 registry、`.specify/extensions.yml`
+和实际命令面核对了该次安装，未把缺失的安装记录当作通过证据。
+
+v0.7.0 通过正式 Release 的 Bundle 更新路径安装，10 个发布资产 SHA-256 与 Release 元数据
+一致；Bundle 为 0.7.0、13 个组件，83 个扩展文件与 3 个 Workflow 与固定 Tag 逐字节一致。
+637 个受版本控制的受保护文件中，636 个逐字节保留，唯一有意变化的是重注册 Codex 时刷新的
+`.specify/integrations/codex.manifest.json`；8 份项目 `*-config.yml` 哈希不变，
+`auto_execute_hooks: false` 保持。OpenCode 为 48 个命令文件（47 个点号命令 + `sd` alias），
+Codex 为 48 个 `speckit-*` Skills。上游 46 项 runtime、11 项 outcome、5 项 bootstrap
+回归和安装态 smoke 全部通过。详情见
+[v0.7.0 evidence](../../../harness/evidence/delivery-v070-upgrade.md)。
+
 ## Revision history
 
 - 2026-10-28：根据用户要求提出固定 Release 组件安装方案，记录 Bundle 的实际失败路径。
@@ -167,3 +186,9 @@ v0.4.9 通过正式 Release 的 Bundle 更新路径安装，修复领域子目�
   分层 ADR 与配套文档准入修复的安装验证记录在 v0.4.9 evidence。
 - 2026-11-25：Handoff 与 GitHub 改用同一份项目 PR 模板，供最终发布层声明共享证据。配置归属和升级核对方式见[安装说明](../../development/spec-kit-delivery.md#项目配置)。
 - 2026-11-25 通过固定 Release 将 Bundle 升至 v0.4.10。发布证据校验、Close 回归及双宿主安装结果见 [v0.4.10 安装记录](../../../harness/evidence/delivery-v0410-upgrade.md)。
+- 2026-11-26：Bundle 实际升至 v0.5.0，新增扩展 Hook 适配与 `delivery_runtime.py active`；
+  该次变更随 `811f665` 提交，安装指南与本文档未同步，且 Codex 登记被移除。来源与权限
+  边界未变；缺失记录在 v0.7.0 升级时按实际文件补齐。
+- 2026-11-29：按维护者要求升级固定 Release 至 v0.7.0，补齐 v0.5.0–v0.7.0 的差异记录并
+  恢复 Codex/OpenCode 双宿主登记。组件、Workflow、配置键和授权边界不变；发布资产、
+  逐文件一致性、受保护配置和上游回归结果见 [v0.7.0 安装记录](../../../harness/evidence/delivery-v070-upgrade.md)。

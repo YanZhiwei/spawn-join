@@ -79,8 +79,8 @@ approved phase plan
 
 - 当前有 Black/isort/Ruff/Pyright/pytest 和 CI 配置；远端 CI 已运行，Ruleset 已配置
   required `Quality Gate`，并用临时失败 PR 验证为 `BLOCKED`。
-- `.specify/bundle-records.json` 登记了 Bundle v0.4.10 的 13 个组件，Codex 与 OpenCode 入口均已生成；
-  自动 Hook 关闭且无已注册 Hook；
+- `.specify/bundle-records.json` 登记了 Bundle v0.7.0 的 13 个组件，Codex 与 OpenCode 入口均已生成；
+  自动 Hook 关闭（`auto_execute_hooks: false`），扩展 Hook 已登记但不会自动执行；
   [Delivery 安装](../docs/development/spec-kit-delivery.md)不代表 Ralph 或完整交付循环已执行。
 - `scripts/check-governance.ps1` 校验 Harness/Delivery evidence 元数据、截断 revision、
   build-log 引用、ADR 索引、共享文档链接、Delivery 安全设置和自动 hook 开关。
