@@ -82,9 +82,9 @@ copying a task list.
 
 - Black/isort/Ruff/Pyright/pytest and CI configuration exist; remote CI has run, the Ruleset
   configures a required `Quality Gate`, and a temporary failing PR was verified as `BLOCKED`.
-- `.specify/bundle-records.json` records the 13 components of Bundle v0.4.10 with Codex and OpenCode entries.
-  Automatic hooks are disabled and
-  no hook is registered; [Delivery installation](../docs/development/spec-kit-delivery.md) does not
+- `.specify/bundle-records.json` records the 13 components of Bundle v0.7.0 with Codex and OpenCode entries.
+  Automatic hooks are disabled (`auto_execute_hooks: false`); extension hooks are registered
+  but never run automatically. [Delivery installation](../docs/development/spec-kit-delivery.md) does not
   mean Ralph or the full delivery loop has executed.
 - `scripts/check-governance.ps1` validates Harness/Delivery evidence metadata, truncated revisions,
   build-log references, the ADR index, shared document links, Delivery safety settings, and the

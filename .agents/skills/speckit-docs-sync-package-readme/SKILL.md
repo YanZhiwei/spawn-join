@@ -5,6 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: docs-sync:commands/speckit.docs-sync.package-readme.md
+  version: 0.7.0
 ---
 
 # Package README

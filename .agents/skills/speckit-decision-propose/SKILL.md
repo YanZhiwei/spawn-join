@@ -5,6 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: decision:commands/speckit.decision.propose.md
+  version: 0.7.0
 ---
 
 # Propose Architecture Decision

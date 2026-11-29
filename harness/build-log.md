@@ -1288,3 +1288,11 @@ not in a synthetic Delivery run. Local `main` was fast-forwarded; unrelated user
 - ADR-0016 同时修正“尚未实现”的过时文字：`spawn-join-agent-work` 已交付，`personal-assistant` 已迁移；服务端适配器仍未实现。
 - 验证：`-Check docs` 为 207 files / 1041 links；`-Check governance` 为 0 errors / 3 条既有 warning；`git diff --check` 通过。证据见 [本次收口记录](../.specify/delivery/adr-lifecycle-closure-20261126/evidence.md)。
 - 未提交、未 push、未创建或合并 PR。
+
+## 2026-11-29 — Spec Kit Delivery v0.7.0
+
+通过固定 Release 将 Bundle 从 v0.5.0 升至 v0.7.0，补齐 v0.5.0 未记录的安装差异，并恢复
+Codex/OpenCode 双宿主登记。10 个发布资产 SHA-256、83 个扩展文件和 3 个 Workflow 与固定
+Tag 一致；637 个受保护文件中 636 个逐字节保留，唯一有意变化的是重注册 Codex 时刷新的
+manifest。上游 46 项 runtime、11 项 outcome、5 项 bootstrap 回归和安装态 smoke 通过。
+安装过程、配置哈希、命令面与检查结果见[本次安装记录](evidence/delivery-v070-upgrade.md)。
