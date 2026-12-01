@@ -1,3 +1,27 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: agent-deepagents-p1-refactor-20261201
+- **lane**: lightweight
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 115
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/115
+- **reviewed_head**: 86b9f3b735ffef6ced241a011612234296c225d9
+- **original_pr_head**: 120192089c45b63c24372d370689a1ee70d0c43b
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 5ad63aec7a2e64d974eb295785cf93a070df6e61
+- **merged_revision**: 4bdd09dc1756f3d998677165060e282e25963d9f
+- **effective_head**: 4bdd09dc1756f3d998677165060e282e25963d9f
+- **merged_at**: 2026-12-01T16:18:37Z
+- **observed_at**: 2026-12-01T16:19:23.745074Z
+- **outcome_recorded_at**: 2026-12-01T16:19:23.745074Z
+- **verification_file**: .specify/delivery/agent-deepagents-p1-refactor-20261201/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
 # P1 重构交付证据
 
 - **delivery_run**: agent-deepagents-p1-refactor-20261201
