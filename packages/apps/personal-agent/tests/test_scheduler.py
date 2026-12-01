@@ -6,7 +6,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     HostSchedulingError,
     Scheduler,
     WorkItem,

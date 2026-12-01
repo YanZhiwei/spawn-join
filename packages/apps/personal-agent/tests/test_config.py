@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     AppConfig,
     HostConfigError,
     default_data_dir,
@@ -18,7 +18,7 @@ def test_default_data_dir_uses_localappdata_on_windows(
 ) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert default_data_dir() == tmp_path / "spawn-join" / "personal-assistant"
+    assert default_data_dir() == tmp_path / "spawn-join" / "personal-agent"
 
 
 def test_default_data_dir_uses_xdg_on_linux(
@@ -26,7 +26,7 @@ def test_default_data_dir_uses_xdg_on_linux(
 ) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    assert default_data_dir() == tmp_path / "spawn-join" / "personal-assistant"
+    assert default_data_dir() == tmp_path / "spawn-join" / "personal-agent"
 
 
 def test_default_data_dir_uses_application_support_on_macos(
@@ -35,11 +35,7 @@ def test_default_data_dir_uses_application_support_on_macos(
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     assert default_data_dir() == (
-        tmp_path
-        / "Library"
-        / "Application Support"
-        / "spawn-join"
-        / "personal-assistant"
+        tmp_path / "Library" / "Application Support" / "spawn-join" / "personal-agent"
     )
 
 
@@ -56,7 +52,7 @@ def test_default_data_dir_windows_falls_back_without_localappdata(
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     assert default_data_dir() == (
-        tmp_path / "AppData" / "Local" / "spawn-join" / "personal-assistant"
+        tmp_path / "AppData" / "Local" / "spawn-join" / "personal-agent"
     )
 
 
@@ -67,7 +63,7 @@ def test_default_data_dir_linux_falls_back_without_xdg(
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     assert default_data_dir() == (
-        tmp_path / ".local" / "share" / "spawn-join" / "personal-assistant"
+        tmp_path / ".local" / "share" / "spawn-join" / "personal-agent"
     )
 
 

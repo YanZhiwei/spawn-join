@@ -20,7 +20,7 @@ on:
           - spawn-join-llm-model-sync
           - spawn-join-agent-deepagents
           - spawn-join-agent-work
-          - spawn-join-personal-assistant
+          - spawn-join-personal-agent
       release_tag:
         description: GitHub Release tag that stores the distributions
         required: true
@@ -73,7 +73,7 @@ jobs:
             'spawn-join-llm-model-sync' = 'packages/infra/llm-model-sync'
             'spawn-join-agent-deepagents' = 'packages/infra/agent-deepagents'
             'spawn-join-agent-work' = 'packages/infra/agent-work'
-            'spawn-join-personal-assistant' = 'packages/apps/personal-assistant'
+            'spawn-join-personal-agent' = 'packages/apps/personal-agent'
           }
           if ($env:SELECTED_PACKAGE -eq 'all') {
             $targets = @($packages.Keys)

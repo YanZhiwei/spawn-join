@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from spawn_join_personal_assistant import GoalRuntime, HostConfigError, goal_text
+from spawn_join_personal_agent import GoalRuntime, HostConfigError, goal_text
 
 from spawn_join_agent_work import (
     WorkConflictError,
@@ -32,6 +32,7 @@ def test_enqueue_and_run_goal(tmp_path: Path) -> None:
     clock = FrozenClock(NOW)
     runtime = GoalRuntime(tmp_path / "goals.db", clock=clock)
     item = asyncio.run(runtime.enqueue("say hi", idempotency_key="k1"))
+    assert item.spec.kind == "personal-agent.goal"
     assert item.state is WorkState.QUEUED
 
     async def executor(item: WorkItem) -> WorkResult:

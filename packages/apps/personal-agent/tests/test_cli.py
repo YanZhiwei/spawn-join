@@ -12,11 +12,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from pytest import CaptureFixture
 from spawn_join_agent_deepagents import ModelBindings
-from spawn_join_personal_assistant import WorkStatus, WorkStore, main
-from spawn_join_personal_assistant.cli import (
-    _serve,  # pyright: ignore[reportPrivateUsage]
-)
-from spawn_join_personal_assistant.config import AppConfig
+from spawn_join_personal_agent import WorkStatus, WorkStore, main
+from spawn_join_personal_agent.cli import _serve  # pyright: ignore[reportPrivateUsage]
+from spawn_join_personal_agent.config import AppConfig
 
 
 def _root(tmp_path: Path) -> Path:
@@ -62,7 +60,7 @@ def test_accept_replay_rejected_with_stable_error(
 
     assert main(_argv(root, "accept", "任务B", "--key", "k1")) == 1
     err = capsys.readouterr().err
-    assert err.startswith("personal-assistant:")
+    assert err.startswith("personal-agent:")
     assert "idempotency_key" in err
 
     with WorkStore(root / "data" / "work.db") as store:
@@ -93,7 +91,7 @@ def test_missing_catalog_fails_with_stable_error(
 
     assert main(_argv(root, "accept", "任务A")) == 1
     err = capsys.readouterr().err
-    assert "personal-assistant:" in err
+    assert "personal-agent:" in err
 
 
 def test_empty_due_and_report_succeed(
@@ -141,7 +139,14 @@ def test_run_without_bindings_fails_stably(
 
     assert main(_argv(root, "run")) == 1
     err = capsys.readouterr().err
-    assert "personal-assistant:" in err
+    assert "personal-agent:" in err
+
+
+def test_help_uses_product_name(capsys: CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["--help"])
+    assert excinfo.value.code == 0
+    assert "usage: personal-agent " in capsys.readouterr().out
 
 
 def test_usage_error_exits_one() -> None:

@@ -1,4 +1,4 @@
-"""个人助理宿主的应用配置。
+"""个人智能体宿主的应用配置。
 
 ``AppConfig`` 是宿主侧配置的公共边界对象：它在校验阶段就急切校验
 路径与调度约束，让后续阶段只接收已收窄的类型化输入。凭据从不属于
@@ -38,7 +38,7 @@ def default_data_dir() -> Path:
     else:
         xdg = os.environ.get("XDG_DATA_HOME")
         root = Path(xdg) if xdg else Path.home() / ".local" / "share"
-    return root / "spawn-join" / "personal-assistant"
+    return root / "spawn-join" / "personal-agent"
 
 
 def _require_path(label: str, value: object) -> None:

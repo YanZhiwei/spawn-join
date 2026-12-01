@@ -9,7 +9,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from pytest import CaptureFixture
 from spawn_join_agent_deepagents import ModelBindings
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     ApprovalBook,
     WorkStatus,
     WorkStore,

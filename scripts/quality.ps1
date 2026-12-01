@@ -11,7 +11,7 @@ param(
     [ValidateSet('spawn-join-core', 'spawn-join-common', 'spawn-join-llm-provider',
         'spawn-join-llm-provider-langchain', 'spawn-join-llm-channel',
         'spawn-join-llm-model-sync', 'spawn-join-agent-deepagents',
-        'spawn-join-personal-assistant', 'spawn-join-agent-work')]
+        'spawn-join-personal-agent', 'spawn-join-agent-work')]
     [string]$Package,
 
     [ValidateSet('all', 'format', 'lint', 'type', 'test', 'build', 'docs', 'governance', 'static')]
@@ -72,12 +72,12 @@ $packages = [ordered]@{
         Import = 'spawn_join_agent_work'
         Build = @('spawn-join-agent-work')
     }
-    'spawn-join-personal-assistant' = @{
-        Path = 'packages/apps/personal-assistant'
-        Import = 'spawn_join_personal_assistant'
+    'spawn-join-personal-agent' = @{
+        Path = 'packages/apps/personal-agent'
+        Import = 'spawn_join_personal_agent'
         Build = @('spawn-join-core', 'spawn-join-common', 'spawn-join-llm-provider',
             'spawn-join-llm-provider-langchain', 'spawn-join-agent-deepagents',
-            'spawn-join-agent-work', 'spawn-join-personal-assistant')
+            'spawn-join-agent-work', 'spawn-join-personal-agent')
     }
 }
 
@@ -369,7 +369,7 @@ function Test-DistributionBuild {
         $importName = $packages[$Name].Import
         Invoke-Checked $installedPython @('-I', '-c',
             "import importlib; importlib.import_module('$importName')")
-        if ($Name -eq 'spawn-join-personal-assistant') {
+        if ($Name -eq 'spawn-join-personal-agent') {
             $identityProbe = @'
 import os
 import subprocess

@@ -1,8 +1,8 @@
-"""不连接任何模型服务，端到端运行个人助理 CLI。
+"""不连接任何模型服务，端到端运行个人智能体 CLI。
 
 从仓库根目录执行：
 
-    uv run --locked --directory packages/apps/personal-assistant \
+    uv run --locked --directory packages/apps/personal-agent \
         python examples/offline_run.py
 """
 
@@ -18,7 +18,7 @@ from spawn_join_agent_deepagents import (
     ModelBindings,
     ModelPurpose,
 )
-from spawn_join_personal_assistant import ApprovalBook, main
+from spawn_join_personal_agent import ApprovalBook, main
 
 _TAKE_NOTES = AIMessage(
     content="",

@@ -7,8 +7,8 @@ import asyncio
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from spawn_join_agent_deepagents import ModelBindings
-from spawn_join_personal_assistant import AppConfig, HostSession
-from spawn_join_personal_assistant.host import (
+from spawn_join_personal_agent import AppConfig, HostSession
+from spawn_join_personal_agent.host import (
     open_host_session,
     strict_msgpack_serializer,
     workspace_permissions,
@@ -32,6 +32,7 @@ def test_open_host_session_wires_confinement(
         await session.aclose()
 
         assert session.backend.cwd == host_config.workspace_root
+        assert session.spec.name == "personal-agent"
         permissions = session.spec.permissions
         assert permissions is not None
         assert tuple(permissions) == workspace_permissions()

@@ -94,9 +94,9 @@ CLI (accept|due|run|serve|report|approve)
 
 本 ADR 已由仓库维护者于 2026-11-21 批准为 **Accepted**（最终 outgoing-diff Review
 `pass` + 人工 review gate 确认 accepted-self-review 降级后批准）。实现位于
-[`packages/apps/personal-assistant/`](../../../packages/apps/personal-assistant/)，公共契约以该包的
-[`README.md`](../../../packages/apps/personal-assistant/README.md) 和 `__init__.py` 为准；测试位于
-[`packages/apps/personal-assistant/tests/`](../../../packages/apps/personal-assistant/tests/)
+[`packages/apps/personal-agent/`](../../../packages/apps/personal-agent/)，公共契约以该包的
+[`README.md`](../../../packages/apps/personal-agent/README.md) 和 `__init__.py` 为准；测试位于
+[`packages/apps/personal-agent/tests/`](../../../packages/apps/personal-agent/tests/)
 （2026-11-21 交付时 60 用例；2026-11-22 迁移后 75 用例）。2026-11-21 交付审阅 HEAD：
 `ff33326134c363cc3b06bd8097c6ed43113b1976`
 （Ralph 分支 `ralph/personal-assistant-host-20261121`，base `main 4f5b79c…`）。

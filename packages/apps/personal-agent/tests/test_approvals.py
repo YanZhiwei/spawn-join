@@ -16,19 +16,19 @@ from spawn_join_agent_deepagents import (
     PendingInterrupt,
     pending_interrupts,
 )
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     AppConfig,
     ApprovalBook,
     HostApprovalError,
     WorkStatus,
     WorkStore,
 )
-from spawn_join_personal_assistant.approvals import (
+from spawn_join_personal_agent.approvals import (
     apply_decision,
     interrupt_actions,
     pause_for_approval,
 )
-from spawn_join_personal_assistant.host import open_host_session
+from spawn_join_personal_agent.host import open_host_session
 
 
 def _catalog(tmp_path: Path) -> Path:

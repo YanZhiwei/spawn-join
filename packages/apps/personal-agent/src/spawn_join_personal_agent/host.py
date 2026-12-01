@@ -1,4 +1,4 @@
-"""个人助理宿主的 supervisor 装配。
+"""个人智能体宿主的 supervisor 装配。
 
 宿主拥有全部资源：受限工作区 backend、显式权限策略、strict-msgpack
 SQLite checkpointer 和模型绑定。``spawn-join-agent-deepagents`` 的
@@ -77,7 +77,7 @@ async def open_host_session(
     *,
     models: ModelBindings,
     interrupt_on: Mapping[str, bool] | None = None,
-    name: str = "personal-assistant",
+    name: str = "personal-agent",
 ) -> HostSession:
     """用宿主自有资源装配原生 supervisor 图。
 

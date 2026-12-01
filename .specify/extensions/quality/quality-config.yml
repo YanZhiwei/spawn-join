@@ -85,11 +85,11 @@ profiles:
       quality: "pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-deepagents"
     rules:
       complexity_max: 10
-  - id: spawn-join-personal-assistant
-    match: ["packages/apps/personal-assistant/**"]
-    discovery_files: [pyproject.toml, packages/apps/personal-assistant/pyproject.toml, packages/apps/personal-assistant/uv.lock]
+  - id: spawn-join-personal-agent
+    match: ["packages/apps/personal-agent/**"]
+    discovery_files: [pyproject.toml, packages/apps/personal-agent/pyproject.toml, packages/apps/personal-agent/uv.lock]
     commands:
-      quality: "pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-assistant"
+      quality: "pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent"
     rules:
       complexity_max: 10
   - id: spawn-join-agent-work

@@ -1,17 +1,21 @@
-# spawn-join-personal-assistant
+# spawn-join-personal-agent
 
 [简体中文](README.md) | [English](README.en.md)
 
-`spawn-join-personal-assistant` is the SpawnJoin personal assistant host
-application: it composes `spawn-join-agent-deepagents` and
-`spawn-join-llm-provider-langchain` into a testable local product that accepts
-work, executes it inside a confined workspace, pauses for approvals, reports
-results, and recovers after restarts. It owns the work-item store, the
-scheduler loop, HITL approval persistence, and the CLI. **Memory is out of
-scope for v1** (the seam is reserved; see
-[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)).
+**Personal Agent** is SpawnJoin’s local agent host for personal goals. Submit
+a goal and the host can process due tasks in the authorized workspace, pause
+for approval, and report the result. After a restart it can resume tasks and
+approvals from the same data directory. The host composes DeepAgents, model
+adapters, and agent-work and owns the CLI, scheduling loop, and approval
+records. See the [v1 host boundary](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md).
 
-**Why you need it.** Building a "personal assistant" directly on
+When switching from an earlier version, install and run `spawn-join-personal-agent`
+and import `spawn_join_personal_agent` in Python. The new default is
+`spawn-join/personal-agent` under the platform data directory. The old entry
+points are retired. Existing data stays in its original location without
+automatic migration. See the [naming decision](../../../docs/decisions/agent/0019-personal-agent-identity.md).
+
+**Why you need it.** Building a "personal agent" directly on
 DeepAgents/LangGraph runs into the same host problems every time:
 
 - The conversation dies with the process — agent thread state has no
@@ -118,7 +122,7 @@ consult the per-domain examples as needed.
 - Six CLI subcommands (`accept/due/run/serve/report/approve`): stable exit
   codes 0/1; `serve` runs continuously and stops on SIGINT/SIGTERM;
   credentials only via the `LLM_API_KEY` environment variable;
-- 75 offline tests (including e2e) plus a runnable example, independent
+- Offline tests (including end-to-end coverage) plus a runnable example, independent
   wheel/sdist, `py.typed`, and a quality profile.
 
 ## Installation
@@ -126,9 +130,14 @@ consult the per-domain examples as needed.
 Use this Distribution's own environment from the repository root:
 
 ```powershell
-uv lock --check --directory packages/apps/personal-assistant
-uv sync --locked --directory packages/apps/personal-assistant
+uv lock --check --directory packages/apps/personal-agent
+uv sync --locked --directory packages/apps/personal-agent
+uv run --locked --directory packages/apps/personal-agent spawn-join-personal-agent --help
 ```
+
+The standalone commands below assume the package environment is active. Run
+`packages/apps/personal-agent/.venv/Scripts/Activate.ps1` in Windows PowerShell
+or `source packages/apps/personal-agent/.venv/bin/activate` in Bash.
 
 Runtime dependencies:
 
@@ -150,7 +159,7 @@ and agent assembly is owned by
 From the repository root — no model file or credentials needed:
 
 ```powershell
-uv run --locked --directory packages/apps/personal-assistant python examples/offline_run.py
+uv run --locked --directory packages/apps/personal-agent python examples/offline_run.py
 ```
 
 Full source: [offline_run.py](examples/offline_run.py). It uses
@@ -164,7 +173,7 @@ accepted <id> key=notes-1
 waiting_approval <id>: needs human decision
 run: 1 item(s) processed
 approved <id>: completed
-completed <id>: note written to workspace.
+completed <id>: 笔记已写入工作区。
 report: 1 item(s)
 notes.txt exists: True
 ```
@@ -190,24 +199,23 @@ models:
 ```
 
 Models must support tool calling. Then set `LLM_API_KEY` in the process
-environment and drive the full loop with the CLI. Without `--root`, the
+environment and save the catalog at `<data-dir>/model.yaml` before running the CLI. Without `--root`, the
 platform data root is used (Windows `%LOCALAPPDATA%`, macOS Application
 Support, Linux `$XDG_DATA_HOME` or `~/.local/share`):
 
 ```powershell
 $env:LLM_API_KEY = "<your-key>"
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> accept "organize this week's invoices" --key invoices-week-47
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> run --supervisor-model supervisor --worker-model worker
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> serve --poll-interval 1
-spawn-join-personal-assistant --root <data-dir> report
-spawn-join-personal-assistant --root <data-dir> approve --list
-spawn-join-personal-assistant --root <data-dir> approve --record <record-id>
+spawn-join-personal-agent --root <data-dir> accept "organize this week's invoices" --key invoices-week-47
+spawn-join-personal-agent --root <data-dir> run --supervisor-model supervisor --worker-model worker
+spawn-join-personal-agent --root <data-dir> serve --poll-interval 1
+spawn-join-personal-agent --root <data-dir> report
+spawn-join-personal-agent --root <data-dir> approve --list
+spawn-join-personal-agent --root <data-dir> approve --record <record-id> --reject
 ```
 
-`serve` is continuous by default and stops on `Ctrl+C`/SIGTERM; `--max-cycles N`
-bounds it for smoke tests. `run` remains the single-cycle command. The old
-default root `~/.spawn-join-personal-assistant` is no longer read implicitly;
-point `--root` there if you need its data.
+`serve` runs until you press `Ctrl+C` or send SIGTERM. Use `--max-cycles N`
+to bound a smoke test. `run` executes one cycle. Reopen the same Personal Agent
+data root after a restart to resume its tasks and approvals.
 
 ## Work items
 
@@ -249,7 +257,7 @@ cancel ←──┘  │       │
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import WorkStatus, WorkStore
+from spawn_join_personal_agent import WorkStatus, WorkStore
 
 with WorkStore(Path("data/work.db")) as store:
     # Accept (caller provides the idempotency key)
@@ -295,7 +303,7 @@ done: 12 invoices filed
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import HostStoreError, WorkStore
+from spawn_join_personal_agent import HostStoreError, WorkStore
 
 with WorkStore(Path("data/work.db")) as store:
     first = store.accept("task A", idempotency_key="key-1")
@@ -318,7 +326,7 @@ from pathlib import Path
 
 import pytest
 
-from spawn_join_personal_assistant import WorkStatus, WorkStore, WorkTransitionError
+from spawn_join_personal_agent import WorkStatus, WorkStore, WorkTransitionError
 
 with WorkStore(Path("data/work.db")) as store:
     item = store.accept("task A", idempotency_key="key-1")
@@ -344,7 +352,7 @@ with WorkStore(Path("data/work.db")) as store:
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import WorkStatus, WorkStore
+from spawn_join_personal_agent import WorkStatus, WorkStore
 
 db_path = Path("data/work.db")
 
@@ -396,7 +404,7 @@ the contract by reading back the stored outcome.
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -420,7 +428,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -453,7 +461,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -483,7 +491,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     db = Path("data/work.db")
@@ -525,7 +533,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -596,18 +604,18 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 from spawn_join_agent_deepagents import pending_interrupts
 
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     ApprovalBook,
     AppConfig,
     WorkStatus,
     WorkStore,
 )
-from spawn_join_personal_assistant.approvals import (
+from spawn_join_personal_agent.approvals import (
     apply_decision,
     interrupt_actions,
     pause_for_approval,
 )
-from spawn_join_personal_assistant.host import open_host_session
+from spawn_join_personal_agent.host import open_host_session
 
 # Offline fake model: first requests a file write, then replies "done"
 # (see tests/conftest.py for the full FakeChatModel implementation)
@@ -717,8 +725,8 @@ assert not (Path("workspace") / "notes.txt").exists()
 ### Full example: decided records are immutable
 
 ```python
-from spawn_join_personal_assistant import ApprovalBook, HostApprovalError
-from spawn_join_personal_assistant.approvals import apply_decision
+from spawn_join_personal_agent import ApprovalBook, HostApprovalError
+from spawn_join_personal_agent.approvals import apply_decision
 
 # ... first approve the record ...
 apply_decision(store, book, record_id=record.id,
@@ -737,8 +745,8 @@ except HostApprovalError as exc:
 
 ```python
 from pathlib import Path
-from spawn_join_personal_assistant import ApprovalBook, WorkStatus, WorkStore
-from spawn_join_personal_assistant.approvals import pause_for_approval
+from spawn_join_personal_agent import ApprovalBook, WorkStatus, WorkStore
+from spawn_join_personal_agent.approvals import pause_for_approval
 
 db = Path("data")
 
@@ -788,8 +796,8 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 
-from spawn_join_personal_assistant import AppConfig
-from spawn_join_personal_assistant.host import open_host_session
+from spawn_join_personal_agent import AppConfig
+from spawn_join_personal_agent.host import open_host_session
 
 config = AppConfig(
     data_dir=Path("data"),
@@ -844,7 +852,7 @@ session = await open_host_session(
 ### HostSession field assertions
 
 ```python
-from spawn_join_personal_assistant.host import (
+from spawn_join_personal_agent.host import (
     open_host_session, workspace_permissions, strict_msgpack_serializer,
 )
 
@@ -872,7 +880,7 @@ assert report.resources.permissions.allow == 1
 ## CLI
 
 ```text
-spawn-join-personal-assistant [--root DIR] [--model-catalog PATH]
+spawn-join-personal-agent [--root DIR] [--model-catalog PATH]
     accept GOAL [--key KEY] [--due ISO]
     due
     run [--max-concurrency N] [--deadline SECONDS]
@@ -892,54 +900,54 @@ spawn-join-personal-assistant [--root DIR] [--model-catalog PATH]
 | `serve` | Continuous loop; stops on SIGINT/SIGTERM; `--max-cycles` for smoke | 0 / 1 (130 on interrupt) |
 | `report` | List all history (filterable by status) | 0 |
 | `approve --list` | List pending approval records | 0 |
-| `approve --record ID` | Approve and resume execution | 0 / 1 on unknown or decided record |
+| `approve --record ID` | Approve and resume via Python with `main(argv, bindings=models)`, as in the [runnable example](examples/offline_run.py). The standalone command records the approval, then exits 1 because it lacks model bindings | 0 / 1 |
 | `approve --record ID --reject` | Reject (action never executes) | 0 |
 
 ### CLI full flow walkthrough
 
 ```powershell
 # 1. Accept two tasks
-PS> spawn-join-personal-assistant --root . accept "organize invoices" --key inv-1
+PS> spawn-join-personal-agent --root . accept "organize invoices" --key inv-1
 accepted 3a8f… key=inv-1
-PS> spawn-join-personal-assistant --root . accept "write weekly report" --key wk-1
+PS> spawn-join-personal-agent --root . accept "write weekly report" --key wk-1
 accepted 9c2d… key=wk-1
 
 # 2. Check unfinished
-PS> spawn-join-personal-assistant --root . due
+PS> spawn-join-personal-agent --root . due
 [queued] 3a8f… due=- organize invoices
 [queued] 9c2d… due=- write weekly report
 due: 2 unfinished item(s)
 
 # 3. Run one cycle (approval-gated write pauses)
-PS> spawn-join-personal-assistant --root . run
+PS> spawn-join-personal-agent --root . run
 waiting_approval 3a8f…: needs human decision
 completed 9c2d…: weekly report generated
 run: 2 item(s) processed
 
 # 4. Check pending approvals
-PS> spawn-join-personal-assistant --root . approve --list
+PS> spawn-join-personal-agent --root . approve --list
 record abc123 work=3a8f… thread=work-3a8f… actions=write_file
 approve: 1 pending record(s)
 
-# 5. Approve → the file is actually written
-PS> spawn-join-personal-assistant --root . approve --record abc123
-approved 3a8f…: completed
+# 5. Reject the requested write
+PS> spawn-join-personal-agent --root . approve --record abc123 --reject
+rejected 3a8f…: no action executed
 
 # 6. Check final state
-PS> spawn-join-personal-assistant --root . report
+PS> spawn-join-personal-agent --root . report
 completed 9c2d…: weekly report generated
-completed 3a8f…: invoices organized
+failed 3a8f…: rejected
 report: 2 item(s)
 
 # 7. Error path: duplicate idempotency key
-PS> spawn-join-personal-assistant --root . accept "duplicate task" --key inv-1
-personal-assistant: idempotency_key: already exists: inv-1
+PS> spawn-join-personal-agent --root . accept "duplicate task" --key inv-1
+personal-agent: idempotency_key: already exists: inv-1
 # exit code 1
 ```
 
 ## Public API
 
-Public exports are defined by `spawn_join_personal_assistant.__all__`,
+Public exports are defined by `spawn_join_personal_agent.__all__`,
 mainly:
 
 - `main`, `AppConfig`, `default_data_dir`;
@@ -1091,12 +1099,12 @@ approve:
 ## Development and verification
 
 ```powershell
-uv lock --check --directory packages/apps/personal-assistant
-uv sync --locked --directory packages/apps/personal-assistant
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-assistant
+uv lock --check --directory packages/apps/personal-agent
+uv sync --locked --directory packages/apps/personal-agent
+pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent
 ```
 
-- Layout: `src/spawn_join_personal_assistant/` holds runtime sources;
+- Layout: `src/spawn_join_personal_agent/` holds runtime sources;
   `tests/` holds offline contract tests; `examples/` holds runnable
   examples; the package carries its own `uv.lock`, `py.typed`, and
   `LICENSE`.
