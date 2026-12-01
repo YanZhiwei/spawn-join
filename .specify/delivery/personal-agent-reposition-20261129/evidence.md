@@ -38,7 +38,7 @@
 
 最终报告 SHA-256 为 `ba4676cf5aa527c13927523ef5c1ceb964f10793ccb36fd9db8c757c59104486`，原生回执 SHA-256 为 `cbdfef3ff2b41312df1110cec9ace8d88972228ae2c1e30a11b8b4f0fe048d66`。内容指纹覆盖完整工作树、Git 索引及关联输入；需求指纹覆盖绑定的规格、设计与治理文件。
 
-## 复核与局限
+## 复核与验证限制
 
 在仓库根运行 `pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent` 及 `uv run --locked --directory packages/apps/personal-agent python examples/offline_run.py`。本地环境为 Windows / Python 3.11。真实模型及外部消费者未纳入验证。治理保留三条历史证据警告，均来自既有 Harness 记录。
 
