@@ -1,14 +1,14 @@
 # ADR-0019: Personal Agent 产品身份与一次性更名
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Domain: agent
 - Classification: 约束个人目标执行宿主的公开安装/导入/命令身份及新数据标识，属于 agent 产品组合层。
 - Decision owner: 仓库维护者
-- Accepted by / date: 未接受；等待设计与后续实现审查
+- Accepted by / date: 仓库维护者，2026-12-01
 - Depends on: [ADR-0015](0015-personal-assistant-host-boundary.md)、[ADR-0016](../engineering/0016-desktop-first-service-ready-packages.md)、[ADR-0018](../engineering/0018-agent-work-package-boundary.md)
 - Related: [包边界](../../architecture/package-boundaries.md)、[ADR-0010](0010-deepagents-product-boundary.md)
-- Supersedes: 无；本提案仅调整应用身份，原职责与安全决策继续有效
+- Supersedes: 无。原职责与安全决策继续有效。
 - Superseded by: 无
 
 ## Context and drivers
@@ -42,10 +42,9 @@ app 仍拥有 CLI/HITL、工作区装配与资源生命周期；agent-work 和 a
 
 ## Verification and implementation status
 
-当前仅为 Proposed，尚未实施。命名、业务回归、隔离入口、远端 CI 均未因本提案而被验证；Plan 文档检查不替代这些结果。
-源码基准为当前 app 的 config.default_data_dir、cli.main、host.open_host_session、work.runtime.GoalRuntime 及 manifest；长期契约不依赖被忽略的 Spec 文件。
-原 ADR-0015/0016/0018 保持 Accepted；本提案不提前修改其生命周期。最终接受须与实际 reviewed HEAD、当前文档和维护者决定核对。
+实现位于 [Personal Agent 应用](../../../packages/apps/personal-agent/README.md)。在提交 `d6de1b46e8f3277cdf4e7e0735e9172aea135877` 上，独立安装的 wheel 提供了规定的命令和类型标记，76 项应用测试通过。离线示例在人工审批后恢复执行，写入工作区并汇报结果。
 
 ## Revision history
 
 - 2026-11-29：根据维护者的定位与完整更名要求提出产品身份及无迁移方案。
+- 2026-12-01：仓库维护者批准已实现的产品身份、规范入口与旧数据处理边界，采纳本决策。
