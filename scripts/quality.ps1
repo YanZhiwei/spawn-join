@@ -369,6 +369,28 @@ function Test-DistributionBuild {
         $importName = $packages[$Name].Import
         Invoke-Checked $installedPython @('-I', '-c',
             "import importlib; importlib.import_module('$importName')")
+        if ($Name -eq 'spawn-join-personal-assistant') {
+            $identityProbe = @'
+import os
+import subprocess
+import sys
+from importlib.metadata import distribution
+from importlib.resources import files
+from pathlib import Path
+
+name, package = sys.argv[1:]
+dist = distribution(name)
+assert dist.metadata["Name"] == name, "incorrect distribution name"
+entries = dist.entry_points.select(group="console_scripts", name=name)
+assert [ep.value for ep in entries] == [f"{package}.cli:main"], "incorrect console entry point"
+assert (files(package) / "py.typed").is_file(), "missing py.typed"
+launcher = Path(sys.executable).with_name(name + (".exe" if os.name == "nt" else ""))
+# 生成的启动器会再开解释器，父进程的 -I 不会传给它。
+env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME"}}
+subprocess.run([launcher, "--help"], check=True, env=env, cwd=launcher.parent)
+'@
+            Invoke-Checked $installedPython @('-I', '-c', $identityProbe, $Name, $importName)
+        }
         if ($Name -eq 'spawn-join-common') {
             Test-CommonInstallVariants -Directory $temporary -Python $Python `
                 -BasePython $installedPython -Wheel $wheels[0]
