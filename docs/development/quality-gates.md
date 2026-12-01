@@ -103,6 +103,8 @@ uv run --locked --directory packages/core/spawn-join-core black --config ../../.
 再用 `uv build --no-sources` 构建。不会在真实包目录中新建 build/dist 目录。
 第三方运行时依赖从目标包的锁导出；本仓库包显式排除，改为安装本次构建的 wheel。
 全新 venv 中执行 `uv pip check` 和 `python -I` 导入，避免 editable 安装掩盖包缺失问题。
+Personal Assistant 的隔离安装还核对 Distribution 名称、console script 的目标及
+`py.typed`，并运行该环境生成的命令查看 `--help`。门禁回归覆盖入口缺失和启动失败。
 
 Common 额外验证两种安装：基础 wheel 环境不含 Pydantic 或领域包，并实际执行严格读取；
 独立的 `validation` extra 环境从锁导出可选依赖，安装本次 wheel 后实际执行校验结果与
