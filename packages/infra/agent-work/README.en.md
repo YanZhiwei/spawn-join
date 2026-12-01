@@ -143,7 +143,7 @@ instead cancel in-flight tasks and release recoverable leases.
 ## Relationship to adjacent packages
 
 - `spawn-join-agent-deepagents` assembles agents and deliberately owns no database or scheduler.
-- `spawn-join-personal-assistant` composes this package with agent packages; HITL approvals stay
+- `spawn-join-personal-agent` composes this package with agent packages; HITL approvals stay
   in the host compatibility layer.
 - Dependency direction: host → `agent-work`; this package depends on no LangChain, model, or agent package.
 

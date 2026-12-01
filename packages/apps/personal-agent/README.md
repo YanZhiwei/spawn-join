@@ -1,14 +1,18 @@
-# spawn-join-personal-assistant
+# spawn-join-personal-agent
 
 [简体中文](README.md) | [English](README.en.md)
 
-`spawn-join-personal-assistant` 是 SpawnJoin 的个人助理宿主应用：组合
-`spawn-join-agent-deepagents` 与 `spawn-join-llm-provider-langchain`，把"接活 →
-受控执行 → 审批 → 汇报 → 重启恢复"收敛成一个可测试的本地产品。它拥有工作项存储、
-调度循环、HITL 审批持久化和 CLI 入口；**记忆能力不在 v1 范围内**（接缝已留位，见
-[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)）。
+**Personal Agent（个人智能体）** 是 SpawnJoin 面向个人目标的本地智能体宿主。
+你可以提交目标，让它在授权的工作区内持续处理到期任务、在需要批准时暂停，再查看执行结果。
+重启后，宿主可以从同一数据目录恢复任务与审批。宿主组合 DeepAgents、模型适配器和
+agent-work，并拥有 CLI、调度循环和人工审批记录。v1 的能力边界见
+[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)。
 
-**为什么需要它。** 直接在 DeepAgents/LangGraph 上搭一个"个人助理"，很快会遇到一组
+从旧版切换时，请用 `spawn-join-personal-agent` 安装和启动，Python 导入改用
+`spawn_join_personal_agent`。新默认目录为平台数据目录下的 `spawn-join/personal-agent`。
+旧入口已退役，旧数据保留在原处，应用不自动迁移。见[命名决策](../../../docs/decisions/agent/0019-personal-agent-identity.md)。
+
+**为什么需要它。** 直接在 DeepAgents/LangGraph 上搭一个"个人智能体"，很快会遇到一组
 反复出现的宿主问题：
 
 - 进程退出会话即丢——agent 的 thread 状态缺少跨重启的持久化；
@@ -98,16 +102,21 @@ msgpack checkpointer（跨重启 thread 恢复）。
   恢复命令与动作数结构性对齐；
 - 六子命令 CLI（`accept/due/run/serve/report/approve`）：稳定退出码 0/1；
   `serve` 常驻执行并由 SIGINT/SIGTERM 优雅停止；凭据仅走 `LLM_API_KEY` 环境变量；
-- 75 个离线测试（含 e2e）+ 可运行示例 + 独立 wheel/sdist、`py.typed`、质量 profile。
+- 离线测试（含端到端用例）、可运行示例、独立 wheel/sdist、`py.typed` 和质量 profile。
 
 ## 安装
 
 从仓库根目录使用该 Distribution 自己的环境：
 
 ```powershell
-uv lock --check --directory packages/apps/personal-assistant
-uv sync --locked --directory packages/apps/personal-assistant
+uv lock --check --directory packages/apps/personal-agent
+uv sync --locked --directory packages/apps/personal-agent
+uv run --locked --directory packages/apps/personal-agent spawn-join-personal-agent --help
 ```
+
+下面的裸命令示例使用该包已激活的环境。在 Windows PowerShell 中运行
+`packages/apps/personal-agent/.venv/Scripts/Activate.ps1`，在 Bash 中运行
+`source packages/apps/personal-agent/.venv/bin/activate`。
 
 运行时依赖：
 
@@ -129,7 +138,7 @@ uv sync --locked --directory packages/apps/personal-assistant
 从仓库根目录执行，无需模型文件或密钥：
 
 ```powershell
-uv run --locked --directory packages/apps/personal-assistant python examples/offline_run.py
+uv run --locked --directory packages/apps/personal-agent python examples/offline_run.py
 ```
 
 完整源码：[offline_run.py](examples/offline_run.py)。它使用同目录的
@@ -148,7 +157,7 @@ notes.txt exists: True
 
 ### 2. 连接自己的模型服务
 
-准备 `model.yaml`（两个用途共享 `LLM_API_KEY` 凭据）：
+将以下目录配置保存为 `<data-dir>/model.yaml`（两个用途共享 `LLM_API_KEY` 凭据）：
 
 ```yaml
 schema_version: 1
@@ -166,23 +175,22 @@ models:
     api_key_env: LLM_API_KEY
 ```
 
-模型需要支持工具调用。然后在进程环境中设置 `LLM_API_KEY`，用 CLI 驱动完整闭环。省略
+模型需要支持工具调用。然后在进程环境中设置 `LLM_API_KEY`，用 CLI 接收和执行目标。省略
 `--root` 时默认使用平台数据目录（Windows `%LOCALAPPDATA%`、macOS Application Support、
-Linux `$XDG_DATA_HOME` 或 `~/.local/share`）下的 `spawn-join/personal-assistant`：
+Linux `$XDG_DATA_HOME` 或 `~/.local/share`）下的 `spawn-join/personal-agent`：
 
 ```powershell
 $env:LLM_API_KEY = "<your-key>"
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> accept "帮我整理这周的发票" --key invoices-week-47
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> run --supervisor-model supervisor --worker-model worker
-spawn-join-personal-assistant --root <data-dir> --model-catalog <path-to-model.yaml> serve --poll-interval 1
-spawn-join-personal-assistant --root <data-dir> report
-spawn-join-personal-assistant --root <data-dir> approve --list
-spawn-join-personal-assistant --root <data-dir> approve --record <record-id>
+spawn-join-personal-agent --root <data-dir> accept "帮我整理这周的发票" --key invoices-week-47
+spawn-join-personal-agent --root <data-dir> run --supervisor-model supervisor --worker-model worker
+spawn-join-personal-agent --root <data-dir> serve --poll-interval 1
+spawn-join-personal-agent --root <data-dir> report
+spawn-join-personal-agent --root <data-dir> approve --list
+spawn-join-personal-agent --root <data-dir> approve --record <record-id> --reject
 ```
 
-`serve` 默认常驻，`Ctrl+C`/SIGTERM 停止；`--max-cycles N` 用于冒烟与测试。`run` 仍是单周期命令，
-行为不变。旧版本默认根 `~/.spawn-join-personal-assistant` 不再自动读取；需要旧数据时请显式
-`--root` 指向该目录。
+`serve` 默认常驻，按 `Ctrl+C` 或发送 SIGTERM 可停止。`--max-cycles N` 限制运行周期，
+适合冒烟测试。`run` 执行一个周期。重启时使用同一新版本数据根可继续处理任务与审批。
 
 ## 工作项
 
@@ -224,7 +232,7 @@ cancel ←──┘  │       │
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     HostStoreError,
     WorkStatus,
     WorkStore,
@@ -274,7 +282,7 @@ with WorkStore(Path("data/work.db")) as store:
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import HostStoreError, WorkStore
+from spawn_join_personal_agent import HostStoreError, WorkStore
 
 with WorkStore(Path("data/work.db")) as store:
     first = store.accept("任务A", idempotency_key="key-1")
@@ -297,7 +305,7 @@ from pathlib import Path
 
 import pytest
 
-from spawn_join_personal_assistant import WorkStatus, WorkStore, WorkTransitionError
+from spawn_join_personal_agent import WorkStatus, WorkStore, WorkTransitionError
 
 with WorkStore(Path("data/work.db")) as store:
     item = store.accept("任务A", idempotency_key="key-1")
@@ -323,7 +331,7 @@ with WorkStore(Path("data/work.db")) as store:
 ```python
 from pathlib import Path
 
-from spawn_join_personal_assistant import WorkStatus, WorkStore
+from spawn_join_personal_agent import WorkStatus, WorkStore
 
 db_path = Path("data/work.db")
 
@@ -373,7 +381,7 @@ with WorkStore(db_path) as store:
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -398,7 +406,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -431,7 +439,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -461,7 +469,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     db = Path("data/work.db")
@@ -503,7 +511,7 @@ asyncio.run(main())
 import asyncio
 from pathlib import Path
 
-from spawn_join_personal_assistant import Scheduler, WorkStatus, WorkStore
+from spawn_join_personal_agent import Scheduler, WorkStatus, WorkStore
 
 async def main() -> None:
     with WorkStore(Path("data/work.db")) as store:
@@ -571,18 +579,18 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 from spawn_join_agent_deepagents import pending_interrupts
 
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     ApprovalBook,
     AppConfig,
     WorkStatus,
     WorkStore,
 )
-from spawn_join_personal_assistant.approvals import (
+from spawn_join_personal_agent.approvals import (
     apply_decision,
     interrupt_actions,
     pause_for_approval,
 )
-from spawn_join_personal_assistant.host import open_host_session
+from spawn_join_personal_agent.host import open_host_session
 
 # 构造一个先请求写文件、然后回复"完成"的离线 fake 模型（见 tests/conftest.py）
 model = FakeChatModel(
@@ -691,8 +699,8 @@ assert not (Path("workspace") / "notes.txt").exists()
 ### 完整示例：已决记录不可变
 
 ```python
-from spawn_join_personal_assistant import ApprovalBook, HostApprovalError
-from spawn_join_personal_assistant.approvals import apply_decision
+from spawn_join_personal_agent import ApprovalBook, HostApprovalError
+from spawn_join_personal_agent.approvals import apply_decision
 
 # ... 先批准 record ...
 apply_decision(store, book, record_id=record.id,
@@ -711,8 +719,8 @@ except HostApprovalError as exc:
 
 ```python
 from pathlib import Path
-from spawn_join_personal_assistant import ApprovalBook, WorkStatus, WorkStore
-from spawn_join_personal_assistant.approvals import pause_for_approval
+from spawn_join_personal_agent import ApprovalBook, WorkStatus, WorkStore
+from spawn_join_personal_agent.approvals import pause_for_approval
 
 db = Path("data")
 
@@ -758,8 +766,8 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 
-from spawn_join_personal_assistant import AppConfig
-from spawn_join_personal_assistant.host import open_host_session
+from spawn_join_personal_agent import AppConfig
+from spawn_join_personal_agent.host import open_host_session
 
 config = AppConfig(
     data_dir=Path("data"),
@@ -814,7 +822,7 @@ session = await open_host_session(
 ### HostSession 字段断言
 
 ```python
-from spawn_join_personal_assistant.host import (
+from spawn_join_personal_agent.host import (
     open_host_session, workspace_permissions, strict_msgpack_serializer,
 )
 
@@ -842,7 +850,7 @@ assert report.resources.permissions.allow == 1
 ## CLI
 
 ```text
-spawn-join-personal-assistant [--root DIR] [--model-catalog PATH]
+spawn-join-personal-agent [--root DIR] [--model-catalog PATH]
     accept GOAL [--key KEY] [--due ISO]
     due
     run [--max-concurrency N] [--deadline SECONDS]
@@ -862,54 +870,54 @@ spawn-join-personal-assistant [--root DIR] [--model-catalog PATH]
 | `serve` | 常驻执行；SIGINT/SIGTERM 停止；`--max-cycles` 有界冒烟 | 0 / 1（含 130 中断） |
 | `report` | 列出全部历史（可按状态过滤） | 0 |
 | `approve --list` | 列出待审批记录 | 0 |
-| `approve --record ID` | 批准并恢复执行 | 0 / 1 未知或已决记录 |
+| `approve --record ID` | Python 调用 `main(argv, bindings=models)` 时批准并恢复，见[可运行示例](examples/offline_run.py)。裸命令会先写入批准决定，然后因缺少模型绑定返回 1 | 0 / 1 |
 | `approve --record ID --reject` | 拒绝（动作不执行） | 0 |
 
 ### CLI 完整流程演示
 
 ```powershell
 # 1. 录入两条任务
-PS> spawn-join-personal-assistant --root . accept "整理发票" --key inv-1
+PS> spawn-join-personal-agent --root . accept "整理发票" --key inv-1
 accepted 3a8f… key=inv-1
-PS> spawn-join-personal-assistant --root . accept "写周报" --key wk-1
+PS> spawn-join-personal-agent --root . accept "写周报" --key wk-1
 accepted 9c2d… key=wk-1
 
 # 2. 查看未完成
-PS> spawn-join-personal-assistant --root . due
+PS> spawn-join-personal-agent --root . due
 [queued] 3a8f… due=- 整理发票
 [queued] 9c2d… due=- 写周报
 due: 2 unfinished item(s)
 
 # 3. 执行一个周期（触发审批暂停）
-PS> spawn-join-personal-assistant --root . run
+PS> spawn-join-personal-agent --root . run
 waiting_approval 3a8f…: needs human decision
 completed 9c2d…: 周报已生成
 run: 2 item(s) processed
 
 # 4. 查看待审批
-PS> spawn-join-personal-assistant --root . approve --list
+PS> spawn-join-personal-agent --root . approve --list
 record abc123 work=3a8f… thread=work-3a8f… actions=write_file
 approve: 1 pending record(s)
 
-# 5. 批准 → 文件真实写入
-PS> spawn-join-personal-assistant --root . approve --record abc123
-approved 3a8f…: completed
+# 5. 拒绝这次文件写入
+PS> spawn-join-personal-agent --root . approve --record abc123 --reject
+rejected 3a8f…: no action executed
 
 # 6. 查看最终状态
-PS> spawn-join-personal-assistant --root . report
+PS> spawn-join-personal-agent --root . report
 completed 9c2d…: 周报已生成
-completed 3a8f…: 发票已整理
+failed 3a8f…: rejected
 report: 2 item(s)
 
 # 7. 错误路径：重复幂等键
-PS> spawn-join-personal-assistant --root . accept "重复任务" --key inv-1
-personal-assistant: idempotency_key: already exists: inv-1
+PS> spawn-join-personal-agent --root . accept "重复任务" --key inv-1
+personal-agent: idempotency_key: already exists: inv-1
 # 退出码 1
 ```
 
 ## 公共 API
 
-公共导出由 `spawn_join_personal_assistant.__all__` 定义，主要包括：
+公共导出由 `spawn_join_personal_agent.__all__` 定义，主要包括：
 
 - `main`、`AppConfig`、`default_data_dir`；
 - `GoalRuntime`、`goal_text`（Agent Work 迁移接缝）；
@@ -1037,12 +1045,12 @@ approve：
 ## 开发与验证
 
 ```powershell
-uv lock --check --directory packages/apps/personal-assistant
-uv sync --locked --directory packages/apps/personal-assistant
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-assistant
+uv lock --check --directory packages/apps/personal-agent
+uv sync --locked --directory packages/apps/personal-agent
+pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent
 ```
 
-- 布局：`src/spawn_join_personal_assistant/` 是运行时源码，`tests/` 是离线
+- 布局：`src/spawn_join_personal_agent/` 是运行时源码，`tests/` 是离线
   离线契约测试，`examples/` 是可执行示例；包内自带 `uv.lock`、`py.typed`
   和 `LICENSE`。
 - 必需工具：uv `>=0.7.13`、PowerShell 7、Git、Node.js 22+（Pyright 包装器）。

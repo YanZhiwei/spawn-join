@@ -129,7 +129,7 @@ try {
 
     # 使用真实源码和锁文件，防止 extra 与 wheel 检查被桩替换后误报成功。
     foreach ($relative in @('core/llm-provider', 'infra/llm-provider-langchain',
-            'infra/agent-deepagents', 'infra/agent-work', 'apps/personal-assistant')) {
+            'infra/agent-deepagents', 'infra/agent-work', 'apps/personal-agent')) {
         $original = Join-Path $root "packages/$relative"
         $destination = Join-Path $fixture "packages/$relative"
         New-Item -ItemType Directory -Path "$destination/src", "$destination/tests" -Force | Out-Null
@@ -140,23 +140,23 @@ try {
             Copy-Item -Destination "$destination/src" -Recurse
     }
     $agentProbe = Join-Path $fixture 'packages/infra/agent-deepagents/tests/test_mcp_extra.py'
-    $appName = 'spawn-join-personal-assistant'
-    Assert-GateResult 'installed app launcher prints help' build $true 'usage: personal-assistant' $appName
-    $appManifest = Join-Path $fixture 'packages/apps/personal-assistant/pyproject.toml'
+    $appName = 'spawn-join-personal-agent'
+    Assert-GateResult 'installed app launcher prints help' build $true 'usage: personal-agent' $appName
+    $appManifest = Join-Path $fixture 'packages/apps/personal-agent/pyproject.toml'
     $originalManifest = Get-Content -Raw -LiteralPath $appManifest
     Set-Content -LiteralPath $appManifest -Value ($originalManifest.Replace(
             "$appName = ", 'missing-launcher = '))
     Assert-GateResult 'app wheel without its named launcher fails' build $false 'AssertionError: incorrect console entry point' $appName
     Set-Content -LiteralPath $appManifest -Value $originalManifest
-    $appPackage = Join-Path $fixture 'packages/apps/personal-assistant/src/spawn_join_personal_assistant'
+    $appPackage = Join-Path $fixture 'packages/apps/personal-agent/src/spawn_join_personal_agent'
     # 根包仍可独立导入，使缺失 cli 模块的错误来自实际安装的启动器。
     Set-Content -LiteralPath "$appPackage/__init__.py" -Value '"""Launcher fixture."""'
     Remove-Item -LiteralPath "$appPackage/cli.py"
     $priorPythonPath = $env:PYTHONPATH
     try {
-        $env:PYTHONPATH = Join-Path $root 'packages/apps/personal-assistant/src'
+        $env:PYTHONPATH = Join-Path $root 'packages/apps/personal-agent/src'
         Assert-GateResult 'source tree cannot mask a broken installed launcher' build $false `
-            "No module named 'spawn_join_personal_assistant.cli'" $appName
+            "No module named 'spawn_join_personal_agent.cli'" $appName
     } finally {
         $env:PYTHONPATH = $priorPythonPath
     }

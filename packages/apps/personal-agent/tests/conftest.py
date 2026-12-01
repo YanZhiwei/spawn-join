@@ -17,7 +17,7 @@ from spawn_join_agent_deepagents import (
     ModelBindings,
     ModelPurpose,
 )
-from spawn_join_personal_assistant import AppConfig
+from spawn_join_personal_agent import AppConfig
 
 FAKE_RESPONSE = "host assembly fake response"
 

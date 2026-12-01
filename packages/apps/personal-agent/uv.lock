@@ -1931,7 +1931,7 @@ dev = [
 ]
 
 [[package]]
-name = "spawn-join-personal-assistant"
+name = "spawn-join-personal-agent"
 version = "0.0.1.dev0"
 source = { editable = "." }
 dependencies = [

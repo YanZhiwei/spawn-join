@@ -1,4 +1,4 @@
-"""SpawnJoin 个人助理宿主应用的公共 API。
+"""SpawnJoin 个人智能体宿主应用的公共 API。
 
 宿主应用组合 SpawnJoin 各 Distribution，在受限工作区下运行可持久化的
 工作项：它拥有工作项存储、调度循环、HITL 审批和 CLI。公共面随交付

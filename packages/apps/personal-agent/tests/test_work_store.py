@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from spawn_join_personal_assistant import (
+from spawn_join_personal_agent import (
     HostStoreError,
     WorkItem,
     WorkStatus,
@@ -113,12 +113,12 @@ def test_pending_recovery_returns_only_unfinished(
 ) -> None:
     # 固定时间戳和反向 ID，覆盖恢复扫描的排序并列边界。
     monkeypatch.setattr(
-        "spawn_join_personal_assistant.work.store._utc_now_iso",
+        "spawn_join_personal_agent.work.store._utc_now_iso",
         lambda: "2026-11-24T00:00:00+00:00",
     )
     identifiers = iter((UUID(int=2), UUID(int=1), UUID(int=3)))
     monkeypatch.setattr(
-        "spawn_join_personal_assistant.work.store.uuid.uuid4",
+        "spawn_join_personal_agent.work.store.uuid.uuid4",
         lambda: next(identifiers),
     )
     with WorkStore(tmp_path / "work.db") as store:
