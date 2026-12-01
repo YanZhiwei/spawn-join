@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: personal-agent-reposition-20261129
+- **lane**: feature
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 113
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/113
+- **reviewed_head**: e99837c5df887dba000cd1ec5c58b7ab9195a95d
+- **original_pr_head**: 111bf462ee554e54befa0634701cf03e215b5113
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 1513740e3740aa25785c3e73e51617d75aed30bc
+- **merged_revision**: 6513e45df0dbe4c8726164cb5119adeb53d754a4
+- **effective_head**: 6513e45df0dbe4c8726164cb5119adeb53d754a4
+- **merged_at**: 2026-12-01T15:51:08Z
+- **observed_at**: 2026-12-01T15:52:10+00:00
+- **outcome_recorded_at**: 2026-12-01T15:52:10+00:00
+- **verification_file**: .specify/delivery/personal-agent-reposition-20261129/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # Personal Agent 产品身份与完整更名
 
 - **delivery_run**: personal-agent-reposition-20261129
@@ -45,3 +73,20 @@
 ## 发布与回滚
 
 S1 先提交真实 wheel 门禁及 ADR 提案，S2 完成更名并发布本记录。两个 PR 顺序 squash 合入 main。回滚时先撤销 S2，再按需撤销 S1；回滚代码不会转换用户数据。
+
+## GitHub 发布与合并核验
+
+- **published_head**: 111bf462ee554e54befa0634701cf03e215b5113
+- **reviewed_diff_archive**: runtime/published.diff
+- **reviewed_diff_archive_sha256**: 825332c77c726b8c9c5f70760012cab05813e60cf52903454121a67c2ac59be3
+- **reviewed_diff_archive_base**: 1513740e3740aa25785c3e73e51617d75aed30bc
+- **reviewed_diff_archive_head**: 111bf462ee554e54befa0634701cf03e215b5113
+- **reviewed_diff_archive_reviewed_head**: e99837c5df887dba000cd1ec5c58b7ab9195a95d
+- **publication_observed_at**: 2026-12-01T15:52:10+00:00
+
+| PR | 合并目标 | 通过的检查 | squash 提交 |
+| --- | --- | --- | --- |
+| [#112](https://github.com/YanZhiwei/spawn-join/pull/112) | main | [Quality Gate](https://github.com/YanZhiwei/spawn-join/actions/runs/46682003297/job/142768486751)，共 29 项 | `1513740e3740aa25785c3e73e51617d75aed30bc` |
+| [#113](https://github.com/YanZhiwei/spawn-join/pull/113) | main | [Quality Gate](https://github.com/YanZhiwei/spawn-join/actions/runs/46683077824/job/142772681394)，共 29 项 | `6513e45df0dbe4c8726164cb5119adeb53d754a4` |
+
+在首层 squash 后核对发布前缀与 main 的完整树一致，再更新第二层基线。最后一次 CI 针对该基线上的实际发布头。复核的改动涵盖真实 CLI、包矩阵、文档、治理及共享证据。
