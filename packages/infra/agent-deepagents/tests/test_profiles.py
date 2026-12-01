@@ -10,30 +10,13 @@ from deepagents import HarnessProfile, ProviderProfile
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from spawn_join_agent_deepagents.errors import ProfileConfigurationError
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.profiles import (
     HarnessProfileBinding,
     ProfilesConfiguration,
     ProviderProfileBinding,
 )
 from spawn_join_agent_deepagents.supervisor import SupervisorSpec, build_supervisor
-
-
-def _bindings(supervisor: BaseChatModel) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
+from tests.support import make_bindings
 
 
 def _profiles() -> ProfilesConfiguration:
@@ -100,7 +83,7 @@ def test_profiles_require_the_experimental_gate(
     with pytest.raises(ProfileConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 profiles=_profiles(),
             )
@@ -148,7 +131,7 @@ def test_profiles_are_registered_before_assembly(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             profiles=_profiles(),
             allow_experimental_profiles=True,
@@ -201,7 +184,7 @@ def test_package_managed_memory_cannot_be_excluded_by_a_profile(
     with pytest.raises(ProfileConfigurationError, match="MemoryMiddleware"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 memory=MemoryConfiguration(
                     sources=("AGENTS.md",),

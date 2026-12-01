@@ -18,25 +18,8 @@ from spawn_join_agent_deepagents.errors import (
     MiddlewareConfigurationError,
 )
 from spawn_join_agent_deepagents.middleware import MiddlewareConfiguration
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.supervisor import SupervisorSpec, build_supervisor
-
-
-def _bindings(supervisor: BaseChatModel) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
+from tests.support import make_bindings
 
 
 @pytest.mark.parametrize(
@@ -84,7 +67,7 @@ def test_default_context_is_forwarded_upstream(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             memory=MemoryConfiguration(sources=("AGENTS.md",)),
             skills=SkillsConfiguration(sources=("skills",)),
@@ -117,7 +100,7 @@ def test_legacy_sequence_sources_keep_working(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             memory=("AGENTS.md",),
             skills=("skills",),
@@ -147,7 +130,7 @@ def test_cache_control_false_is_managed_by_the_package(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             memory=MemoryConfiguration(
                 sources=("AGENTS.md",),
@@ -176,7 +159,7 @@ def test_package_managed_memory_rejects_a_user_memory_middleware(
     with pytest.raises(MiddlewareConfigurationError, match="MemoryMiddleware"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 memory=MemoryConfiguration(
                     sources=("AGENTS.md",),

@@ -15,27 +15,10 @@ from langchain_core.tools import tool
 from langgraph.store.memory import InMemoryStore
 from spawn_join_agent_deepagents.errors import RubricConfigurationError
 from spawn_join_agent_deepagents.middleware import MiddlewareConfiguration
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.rubric import RubricConfiguration
 from spawn_join_agent_deepagents.subagents import SubAgentDefinition
 from spawn_join_agent_deepagents.supervisor import SupervisorSpec, build_supervisor
-
-
-def _bindings(supervisor: BaseChatModel) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
+from tests.support import make_bindings
 
 
 def test_rubric_rejects_invalid_max_iterations(
@@ -74,7 +57,7 @@ def test_rubric_requires_the_beta_gate(
     with pytest.raises(RubricConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 rubric=RubricConfiguration(model=grader),
             )
@@ -93,7 +76,7 @@ def test_unconfigured_rubric_is_not_reported(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
         )
     )
@@ -124,7 +107,7 @@ def test_rubric_is_assembled_and_reported(
     with pytest.warns(LangChainBetaWarning, match="beta"):
         assembly = build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 rubric=RubricConfiguration(model=grader, max_iterations=2),
                 allow_experimental_rubric=True,
@@ -175,7 +158,7 @@ def test_native_rubric_middleware_requires_the_beta_gate(
     with pytest.raises(RubricConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 middleware=MiddlewareConfiguration(supervisor=(native,)),
             )
@@ -196,7 +179,7 @@ def test_native_rubric_middleware_is_reported(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             middleware=MiddlewareConfiguration(supervisor=(native,)),
             allow_experimental_rubric=True,
@@ -223,7 +206,7 @@ def test_native_and_configured_rubric_cannot_be_combined(
     with pytest.raises(RubricConfigurationError, match="not both"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 rubric=RubricConfiguration(model=grader),
                 middleware=MiddlewareConfiguration(supervisor=(native,)),
@@ -248,7 +231,7 @@ def test_native_rubric_gate_covers_worker_scope(
     with pytest.raises(RubricConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 subagents=(worker,),
                 middleware=MiddlewareConfiguration(workers=(native,)),
@@ -272,7 +255,7 @@ def test_native_rubric_gate_covers_worker_override_scope(
     with pytest.raises(RubricConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 subagents=(worker,),
                 middleware=MiddlewareConfiguration(
@@ -303,7 +286,7 @@ def test_native_rubric_gate_covers_subagent_scope(
     with pytest.raises(RubricConfigurationError, match="allow_experimental"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 subagents=(worker,),
             )
@@ -325,7 +308,7 @@ def test_native_rubric_in_worker_scope_is_reported(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             subagents=(worker,),
             middleware=MiddlewareConfiguration(workers=(native,)),
@@ -356,7 +339,7 @@ def test_native_rubric_reports_tool_count(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             middleware=MiddlewareConfiguration(supervisor=(native,)),
             allow_experimental_rubric=True,
@@ -383,7 +366,7 @@ def test_native_worker_rubric_and_configured_rubric_cannot_be_combined(
     with pytest.raises(RubricConfigurationError, match="not both"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 control_default_subagent=False,
                 subagents=(worker,),
                 rubric=RubricConfiguration(model=grader),
@@ -401,7 +384,7 @@ def test_supervisor_spec_preserves_pre_p1_positional_order(
     store = InMemoryStore()
 
     spec = SupervisorSpec(
-        _bindings(supervisor),
+        make_bindings(supervisor),
         (),
         None,
         (),

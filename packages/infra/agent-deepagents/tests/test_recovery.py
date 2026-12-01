@@ -14,11 +14,6 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command, interrupt
 from spawn_join_agent_deepagents.errors import RecoveryConfigurationError
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.recovery import (
     RecoveryContext,
     checkpointer_present,
@@ -29,19 +24,7 @@ from spawn_join_agent_deepagents.supervisor import (
     SupervisorSpec,
     build_supervisor,
 )
-
-
-def _bindings(supervisor: BaseChatModel) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
+from tests.support import make_bindings
 
 
 @tool
@@ -127,7 +110,7 @@ def test_native_interrupt_and_resume_with_host_checkpointer(
     store = InMemoryStore()
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             tools=(approval_tool,),
             checkpointer=checkpointer,
             store=store,
@@ -188,7 +171,7 @@ def test_invalid_resume_surfaces_a_native_error(
     )
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             tools=(strict_approval_tool,),
             checkpointer=InMemorySaver(),
             control_default_subagent=False,
