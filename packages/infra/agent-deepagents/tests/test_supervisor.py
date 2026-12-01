@@ -9,7 +9,6 @@ from typing import Any, cast
 import pytest
 from deepagents.backends import StateBackend
 from deepagents.middleware.filesystem import FilesystemPermission
-from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
@@ -44,69 +43,7 @@ from spawn_join_agent_deepagents.supervisor import (
     SupervisorSpec,
     build_supervisor,
 )
-
-
-class RecordingMiddleware(AgentMiddleware[Any, Any, Any]):
-    """Record before_model calls to prove which worker stack ran."""
-
-    def __init__(self, name: str, events: list[str]) -> None:
-        super().__init__()
-        self._name = name
-        self._events = events
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def before_model(
-        self,
-        state: Any,
-        runtime: Any,
-    ) -> dict[str, Any] | None:
-        del state, runtime
-        self._events.append(self.name)
-        return None
-
-
-def _bindings(
-    supervisor: BaseChatModel,
-    worker: BaseChatModel | None = None,
-    *,
-    include_summarization: bool = True,
-    require_summarization: bool = True,
-) -> ModelBindings:
-    bindings = [ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor)]
-    if worker is not None:
-        bindings.append(ModelBinding(ModelPurpose.WORKER, model=worker))
-    if include_summarization:
-        bindings.append(
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            )
-        )
-    return ModelBindings(
-        catalog=None,
-        bindings=tuple(bindings),
-        require_summarization=require_summarization,
-    )
-
-
-def _task_call(subagent: str, description: str, call_id: str) -> AIMessage:
-    return AIMessage(
-        content="",
-        tool_calls=[
-            {
-                "name": "task",
-                "args": {
-                    "description": description,
-                    "subagent_type": subagent,
-                },
-                "id": call_id,
-                "type": "tool_call",
-            }
-        ],
-    )
+from tests.support import RecordingMiddleware, make_bindings, task_call
 
 
 def _compiled_worker(state: dict[str, Any]) -> dict[str, Any]:
@@ -137,7 +74,7 @@ def test_build_supervisor_returns_native_graph_and_report(
     worker = make_sequence_model([AIMessage(content="worker result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(), _compiled_definition()),
             name="coordinator",
         )
@@ -163,15 +100,15 @@ def test_offline_declarative_and_compiled_delegation(
 ) -> None:
     supervisor = make_sequence_model(
         [
-            _task_call("researcher", "Research the topic", "call-researcher"),
-            _task_call("compiled", "Run the compiled worker", "call-compiled"),
+            task_call("researcher", "Research the topic", "call-researcher"),
+            task_call("compiled", "Run the compiled worker", "call-compiled"),
             AIMessage(content="final answer"),
         ]
     )
     worker = make_sequence_model([AIMessage(content="researcher result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(), _compiled_definition()),
             name="coordinator",
         )
@@ -207,7 +144,7 @@ def test_duplicate_subagent_names_are_rejected(
     with pytest.raises(SubagentConfigurationError, match="duplicate"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(researcher, duplicate),
             )
         )
@@ -221,7 +158,7 @@ def test_missing_worker_binding_is_rejected(
     with pytest.raises(ModelBindingError, match="worker"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker=None),
+                models=make_bindings(supervisor, worker=None),
                 subagents=(_researcher_definition(),),
             )
         )
@@ -236,7 +173,7 @@ def test_missing_summarization_binding_is_rejected(
     with pytest.raises(ModelBindingError, match="summarization"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(
+                models=make_bindings(
                     supervisor,
                     worker,
                     include_summarization=False,
@@ -256,7 +193,7 @@ def test_unknown_worker_override_is_rejected(
     with pytest.raises(MiddlewareConfigurationError, match="unknown"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(_researcher_definition(),),
                 middleware=MiddlewareConfiguration(worker_overrides={"missing": ()}),
             )
@@ -272,7 +209,7 @@ def test_interrupt_without_checkpointer_is_rejected(
     with pytest.raises(RecoveryConfigurationError, match="checkpointer"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(_researcher_definition(),),
                 interrupt_on={"task": True},
             )
@@ -286,7 +223,7 @@ def test_compiled_subagent_has_no_injected_middleware(
     worker = make_sequence_model([AIMessage(content="worker")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_compiled_definition(),),
         )
     )
@@ -304,7 +241,7 @@ def test_llm_error_normalization_is_enabled_by_default(
     supervisor = make_sequence_model([AIMessage(content="unused")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
         )
     )
@@ -320,7 +257,7 @@ def test_llm_error_normalization_can_be_disabled(
     supervisor = make_sequence_model([AIMessage(content="unused")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             normalize_llm_errors=False,
         )
@@ -338,7 +275,7 @@ def test_llm_error_normalization_applies_to_declarative_workers(
     worker = make_sequence_model([AIMessage(content="worker")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             control_default_subagent=False,
         )
@@ -356,7 +293,7 @@ def test_llm_error_normalization_warns_for_compiled_subagents(
     worker = make_sequence_model([AIMessage(content="worker")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_compiled_definition(),),
         )
     )
@@ -372,7 +309,7 @@ def test_governed_delegation_report_and_controller_reuse(
     controller = DelegationController(DelegationPolicy(max_concurrency=1, max_queue=0))
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             delegation=DelegationConfiguration(
                 policy=controller.policy,
@@ -395,14 +332,14 @@ def test_offline_governed_delegation_uses_the_controller(
 ) -> None:
     supervisor = make_sequence_model(
         [
-            _task_call("researcher", "Research", "call-researcher"),
+            task_call("researcher", "Research", "call-researcher"),
             AIMessage(content="final answer"),
         ]
     )
     worker = make_sequence_model([AIMessage(content="researcher result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             delegation=DelegationConfiguration(
                 policy=DelegationPolicy(max_concurrency=1, max_queue=0)
@@ -440,7 +377,7 @@ def test_subagent_interrupt_requires_a_checkpointer(
     with pytest.raises(RecoveryConfigurationError, match="checkpointer"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(researcher,),
             )
         )
@@ -455,7 +392,7 @@ def test_false_checkpointer_is_treated_as_absent(
     with pytest.raises(RecoveryConfigurationError, match="checkpointer"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(_researcher_definition(),),
                 interrupt_on={"task": True},
                 checkpointer=False,
@@ -464,7 +401,7 @@ def test_false_checkpointer_is_treated_as_absent(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             checkpointer=False,
         )
@@ -481,7 +418,7 @@ def test_true_checkpointer_is_rejected(
     with pytest.raises(RecoveryConfigurationError, match="root graph"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 checkpointer=True,
             )
         )
@@ -533,7 +470,7 @@ def test_build_calls_create_deep_agent_once_and_preserves_resources(
     )
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             checkpointer=checkpointer,
             store=store,
@@ -566,12 +503,12 @@ def test_sync_invocation_with_policy_is_rejected(
     make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
 ) -> None:
     supervisor = make_sequence_model(
-        [_task_call("researcher", "Research", "call-researcher")]
+        [task_call("researcher", "Research", "call-researcher")]
     )
     worker = make_sequence_model([AIMessage(content="researcher result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_researcher_definition(),),
             delegation=DelegationConfiguration(
                 policy=DelegationPolicy(max_concurrency=1, max_queue=0)
@@ -590,7 +527,7 @@ def test_controlled_general_purpose_uses_worker_model_and_middleware(
     events: list[str] = []
     supervisor = make_sequence_model(
         [
-            _task_call(
+            task_call(
                 "general-purpose",
                 "Handle the general task",
                 "call-general-purpose",
@@ -601,7 +538,7 @@ def test_controlled_general_purpose_uses_worker_model_and_middleware(
     worker = make_sequence_model([AIMessage(content="general-purpose result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             middleware=MiddlewareConfiguration(
                 workers=(RecordingMiddleware("worker-marker", events),)
             ),
@@ -636,7 +573,7 @@ def test_upstream_general_purpose_is_reported_when_control_is_disabled(
     supervisor = make_sequence_model([AIMessage(content="unused")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             control_default_subagent=False,
             name="coordinator",
         )
@@ -668,7 +605,7 @@ def test_permission_interrupt_requires_checkpointer(
     with pytest.raises(RecoveryConfigurationError, match="checkpointer"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor),
+                models=make_bindings(supervisor),
                 permissions=permissions,
                 control_default_subagent=False,
             )
@@ -676,7 +613,7 @@ def test_permission_interrupt_requires_checkpointer(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             permissions=permissions,
             checkpointer=InMemorySaver(),
             control_default_subagent=False,
@@ -710,7 +647,7 @@ def test_permission_interrupt_and_resume_with_checkpointer(
     )
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor),
+            models=make_bindings(supervisor),
             permissions=(
                 FilesystemPermission(
                     operations=["write"],
@@ -771,7 +708,7 @@ def test_subagent_permission_interrupt_requires_checkpointer(
     with pytest.raises(RecoveryConfigurationError, match="checkpointer"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(researcher,),
             )
         )

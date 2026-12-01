@@ -7,7 +7,6 @@ from dataclasses import fields
 from typing import Any
 
 import pytest
-from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import RunnableLambda
 from spawn_join_agent_deepagents.errors import (
@@ -22,20 +21,11 @@ from spawn_join_agent_deepagents.subagents import (
     validate_experimental_fork,
     validate_unique_subagent_names,
 )
+from tests.support import MarkerMiddleware
 
 
 def _identity(value: Any) -> Any:
     return value
-
-
-class _MarkerMiddleware(AgentMiddleware[Any, Any, Any]):
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
 
 
 def _compiled(
@@ -138,7 +128,7 @@ def test_definition_middleware_reserved_name_is_rejected() -> None:
         SubAgentDefinition(
             name="researcher",
             description="Research.",
-            middleware=(_MarkerMiddleware("SummarizationMiddleware"),),
+            middleware=(MarkerMiddleware("SummarizationMiddleware"),),
         )
 
 
@@ -148,8 +138,8 @@ def test_definition_middleware_duplicate_names_are_rejected() -> None:
             name="researcher",
             description="Research.",
             middleware=(
-                _MarkerMiddleware("audit"),
-                _MarkerMiddleware("audit"),
+                MarkerMiddleware("audit"),
+                MarkerMiddleware("audit"),
             ),
         )
 

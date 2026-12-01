@@ -8,7 +8,6 @@ from types import MappingProxyType
 from typing import Any
 
 import pytest
-from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
@@ -21,11 +20,6 @@ from spawn_join_agent_deepagents.middleware import (
     MiddlewareConfiguration,
     MiddlewareScopeReport,
 )
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.subagents import (
     CompiledSubAgentDefinition,
     SubAgentDefinition,
@@ -34,79 +28,17 @@ from spawn_join_agent_deepagents.supervisor import (
     SupervisorSpec,
     build_supervisor,
 )
-
-
-class MarkerMiddleware(AgentMiddleware[Any, Any, Any]):
-    """A minimal middleware with a stable name for scope tests."""
-
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-
-class RecordingMiddleware(AgentMiddleware[Any, Any, Any]):
-    """Record before_model calls to prove where a middleware executes."""
-
-    def __init__(self, name: str, events: list[str]) -> None:
-        super().__init__()
-        self._name = name
-        self._events = events
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def before_model(
-        self,
-        state: Any,
-        runtime: Any,
-    ) -> dict[str, Any] | None:
-        del state, runtime
-        self._events.append(self.name)
-        return None
-
-
-def _task_call(subagent: str, description: str, call_id: str) -> AIMessage:
-    return AIMessage(
-        content="",
-        tool_calls=[
-            {
-                "name": "task",
-                "args": {
-                    "description": description,
-                    "subagent_type": subagent,
-                },
-                "id": call_id,
-                "type": "tool_call",
-            }
-        ],
-    )
+from tests.support import (
+    MarkerMiddleware,
+    RecordingMiddleware,
+    make_bindings,
+    task_call,
+)
 
 
 def _compiled_worker(state: dict[str, Any]) -> dict[str, Any]:
     del state
     return {"messages": [AIMessage(content="compiled result")]}
-
-
-def _bindings(
-    supervisor: BaseChatModel,
-    worker: BaseChatModel,
-) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(ModelPurpose.WORKER, model=worker),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
 
 
 def test_valid_three_scope_configuration() -> None:
@@ -223,8 +155,8 @@ def test_middleware_scopes_execute_in_offline_delegation(
     events: list[str] = []
     supervisor_model = make_sequence_model(
         [
-            _task_call("researcher", "Research", "call-researcher"),
-            _task_call("compiled", "Compile", "call-compiled"),
+            task_call("researcher", "Research", "call-researcher"),
+            task_call("compiled", "Compile", "call-compiled"),
             AIMessage(content="final answer"),
         ]
     )
@@ -248,7 +180,7 @@ def test_middleware_scopes_execute_in_offline_delegation(
     )
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor_model, worker_model),
+            models=make_bindings(supervisor_model, worker_model),
             subagents=(researcher, compiled),
             middleware=configuration,
             name="coordinator",
@@ -290,7 +222,7 @@ def test_requested_worker_middleware_order_and_summarization_replacement(
     )
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor_model, worker_model),
+            models=make_bindings(supervisor_model, worker_model),
             subagents=(researcher,),
             middleware=configuration,
             name="coordinator",

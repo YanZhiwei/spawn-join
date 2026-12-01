@@ -10,11 +10,6 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from spawn_join_agent_deepagents.errors import SubagentConfigurationError
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
 from spawn_join_agent_deepagents.subagents import (
     AsyncSubAgentDefinition,
     SubAgentDefinition,
@@ -22,20 +17,7 @@ from spawn_join_agent_deepagents.subagents import (
     SubAgentMode,
 )
 from spawn_join_agent_deepagents.supervisor import SupervisorSpec, build_supervisor
-
-
-def _bindings(supervisor: BaseChatModel, worker: BaseChatModel) -> ModelBindings:
-    return ModelBindings(
-        catalog=None,
-        bindings=(
-            ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor),
-            ModelBinding(ModelPurpose.WORKER, model=worker),
-            ModelBinding(
-                ModelPurpose.SUMMARIZATION,
-                inherit_from=ModelPurpose.SUPERVISOR,
-            ),
-        ),
-    )
+from tests.support import make_bindings
 
 
 def _async_definition(**overrides: Any) -> AsyncSubAgentDefinition:
@@ -83,7 +65,7 @@ def test_async_subagent_requires_the_experimental_gate(
     with pytest.raises(SubagentConfigurationError, match="async subagents"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(_async_definition(),),
             )
         )
@@ -110,7 +92,7 @@ def test_async_subagent_is_forwarded_without_package_injection(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(_async_definition(),),
             allow_experimental_async_subagents=True,
         )
@@ -147,7 +129,7 @@ def test_async_name_must_be_unique_across_forms(
     with pytest.raises(SubagentConfigurationError, match="duplicate"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(declarative, _async_definition()),
                 allow_experimental_async_subagents=True,
             )
@@ -164,7 +146,7 @@ def test_unsupported_subagent_form_is_a_stable_configuration_error(
     with pytest.raises(SubagentConfigurationError, match="unsupported"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(unsupported,),
             )
         )
@@ -188,7 +170,7 @@ def test_async_override_is_rejected(
     with pytest.raises(MiddlewareConfigurationError, match="compiled/async"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(_async_definition(),),
                 allow_experimental_async_subagents=True,
                 middleware=MiddlewareConfiguration(
@@ -238,7 +220,7 @@ def test_async_fork_requires_both_experimental_gates(
     with pytest.raises(SubagentConfigurationError, match="fork"):
         build_supervisor(
             SupervisorSpec(
-                models=_bindings(supervisor, worker),
+                models=make_bindings(supervisor, worker),
                 subagents=(forked,),
                 allow_experimental_async_subagents=True,
             )
@@ -246,7 +228,7 @@ def test_async_fork_requires_both_experimental_gates(
 
     build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(forked,),
             allow_experimental_async_subagents=True,
             allow_experimental_fork=True,

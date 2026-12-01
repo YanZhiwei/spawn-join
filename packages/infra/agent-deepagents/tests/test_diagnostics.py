@@ -38,11 +38,7 @@ from spawn_join_agent_deepagents.execution import (
     DelegationPolicyMiddleware,
 )
 from spawn_join_agent_deepagents.middleware import MiddlewareScopeReport
-from spawn_join_agent_deepagents.models import (
-    ModelBinding,
-    ModelBindings,
-    ModelPurpose,
-)
+from spawn_join_agent_deepagents.models import ModelPurpose
 from spawn_join_agent_deepagents.subagents import (
     SubAgentDefinition,
     SubAgentKind,
@@ -52,6 +48,7 @@ from spawn_join_agent_deepagents.supervisor import (
     SupervisorSpec,
     build_supervisor,
 )
+from tests.support import make_bindings, task_call
 
 
 def test_event_type_values_are_stable() -> None:
@@ -201,39 +198,6 @@ def _task_request(
             runtime=runtime,
         ),
     )
-
-
-def _task_call(subagent: str, call_id: str) -> AIMessage:
-    return AIMessage(
-        content="",
-        tool_calls=[
-            {
-                "name": "task",
-                "args": {
-                    "description": "Do the work",
-                    "subagent_type": subagent,
-                },
-                "id": call_id,
-                "type": "tool_call",
-            }
-        ],
-    )
-
-
-def _bindings(
-    supervisor: BaseChatModel,
-    worker: BaseChatModel | None = None,
-) -> ModelBindings:
-    bindings = [ModelBinding(ModelPurpose.SUPERVISOR, model=supervisor)]
-    if worker is not None:
-        bindings.append(ModelBinding(ModelPurpose.WORKER, model=worker))
-    bindings.append(
-        ModelBinding(
-            ModelPurpose.SUMMARIZATION,
-            inherit_from=ModelPurpose.SUPERVISOR,
-        )
-    )
-    return ModelBindings(catalog=None, bindings=tuple(bindings))
 
 
 def test_emitter_dispatches_sync_then_async() -> None:
@@ -500,14 +464,14 @@ def test_offline_diagnostics_success(
     events: list[DiagnosticEvent] = []
     supervisor = make_sequence_model(
         [
-            _task_call("researcher", "call-researcher"),
+            task_call("researcher", "Do the work", "call-researcher"),
             AIMessage(content="final answer"),
         ]
     )
     worker = make_sequence_model([AIMessage(content="researcher result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(
                 SubAgentDefinition(
                     name="researcher",
@@ -542,14 +506,14 @@ def test_async_callback_receives_events_from_offline_graph(
 
     supervisor = make_sequence_model(
         [
-            _task_call("researcher", "call-async"),
+            task_call("researcher", "Do the work", "call-async"),
             AIMessage(content="final answer"),
         ]
     )
     worker = make_sequence_model([AIMessage(content="researcher result")])
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             subagents=(
                 SubAgentDefinition(
                     name="researcher",
@@ -579,7 +543,7 @@ def test_async_callback_warning_is_reported(
 
     assembly = build_supervisor(
         SupervisorSpec(
-            models=_bindings(supervisor, worker),
+            models=make_bindings(supervisor, worker),
             diagnostics=DiagnosticsConfig(async_callback=async_callback),
             name="coordinator",
         )

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from importlib.metadata import version
 from types import MappingProxyType
 from typing import Any, cast
 
 import deepagents
-from deepagents import DeepAgentState, MemoryMiddleware, RubricMiddleware
+from deepagents import DeepAgentState
 from deepagents.backends import StateBackend
 from deepagents.backends.protocol import BackendProtocol
 from deepagents.middleware.filesystem import FilesystemPermission
@@ -20,33 +19,33 @@ from deepagents.middleware.subagents import (
 )
 from deepagents.middleware.summarization import create_summarization_middleware
 from langchain.agents.middleware import InterruptOnConfig
-from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.messages import SystemMessage
 from langgraph.cache.base import BaseCache
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.store.base import BaseStore
 
-from .backends import backend_kind, permission_report
+from ._assembly_plan import (
+    AssemblyPlan,
+    MiddlewareType,
+    build_assembly_plan,
+    plan_default_subagent,
+    plan_rubric,
+    validate_subagents,
+    worker_required,
+)
+from ._reporting import build_report
 from .context_sources import MemoryConfiguration, SkillsConfiguration
 from .diagnostics import (
     AssemblyReport,
-    ContextReport,
     DelegationDiagnosticsMiddleware,
-    DelegationReport,
     DiagnosticEmitter,
     DiagnosticsConfig,
-    ProfileReport,
-    ResourceReport,
-    RubricReport,
     SubagentReport,
 )
 from .errors import (
     AgentConfigurationError,
-    MiddlewareConfigurationError,
     ModelBindingError,
     ProfileConfigurationError,
-    RubricConfigurationError,
-    SubagentConfigurationError,
 )
 from .execution import (
     DelegationConfiguration,
@@ -54,9 +53,7 @@ from .execution import (
     DelegationPolicyMiddleware,
 )
 from .middleware import (
-    LLM_ERROR_MIDDLEWARE_NAME,
     MiddlewareConfiguration,
-    MiddlewareScopeReport,
 )
 from .middleware.llm_error_normalization import LLMErrorNormalizationMiddleware
 from .models import (
@@ -65,11 +62,7 @@ from .models import (
     ResolvedModelBindings,
 )
 from .profiles import ProfilesConfiguration
-from .recovery import (
-    checkpointer_present,
-    validate_checkpointer_value,
-    validate_interrupt_checkpointer,
-)
+from .recovery import checkpointer_present
 from .rubric import RubricConfiguration
 from .subagents import (
     DEFAULT_GENERAL_PURPOSE_NAME,
@@ -81,12 +74,8 @@ from .subagents import (
     SubAgentKind,
     SubAgentMode,
     ToolLike,
-    validate_experimental_async_subagents,
-    validate_experimental_fork,
-    validate_unique_subagent_names,
 )
 
-MiddlewareType = AgentMiddleware[Any, Any, Any]
 CheckpointerType = BaseCheckpointSaver[Any] | bool | None
 
 # The upstream signature is partially typed; isolate that boundary here.
@@ -157,110 +146,70 @@ class SupervisorAssembly:
     delegation_controller: DelegationController | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class NativeSubagents:
+    """Native subagent payloads and the safe report material for them."""
+
+    definitions: tuple[Any, ...]
+    reports: tuple[SubagentReport, ...]
+    per_subagent: Mapping[str, tuple[str, ...]]
+
+
 def build_supervisor(spec: SupervisorSpec) -> SupervisorAssembly:
     """Validate the spec and assemble exactly one native supervisor graph."""
 
-    _validate_subagents(spec)
-    _validate_rubric(spec)
+    default_subagent = plan_default_subagent(spec)
+    validate_subagents(spec, default_subagent)
+    rubric = plan_rubric(spec)
     worker_requirement = spec.models.require_worker
     if worker_requirement is None:
-        worker_requirement = _worker_required(spec)
+        worker_requirement = worker_required(spec, default_subagent)
     resolved = spec.models.resolve(require_worker=worker_requirement)
 
     backend = spec.backend if spec.backend is not None else StateBackend()
-    summary = _summary_middleware(resolved, backend)
-    memory_list, memory_middleware, skills_list, context = _context_plan(
+    plan = build_assembly_plan(
         spec,
         backend,
+        default_subagent=default_subagent,
+        rubric=rubric,
     )
-    extra_reserved: frozenset[str] = frozenset()
-    if memory_middleware is not None:
-        extra_reserved = frozenset({"MemoryMiddleware"})
-    profiles = _apply_profiles(spec, extra_reserved)
+    summary = _summary_middleware(resolved, backend)
+    profiles = _apply_profiles(spec, plan.extra_reserved)
     controller = _delegation_controller(spec)
-    rubric_middleware = _rubric_middleware(spec)
     supervisor_middleware = _supervisor_middleware(
         spec,
+        plan,
         summary,
         controller,
-        memory_middleware,
-        rubric_middleware,
     )
-    native_subagents, subagent_reports, per_subagent = _native_subagents(
+    native = _native_subagents(
         spec,
+        plan,
         resolved,
         summary,
     )
     graph = _create_graph(
-        spec,
-        resolved,
-        backend,
-        supervisor_middleware,
-        native_subagents,
-        memory_list,
-        skills_list,
+        spec=spec,
+        resolved=resolved,
+        backend=backend,
+        supervisor_middleware=supervisor_middleware,
+        native_subagents=list(native.definitions),
+        memory_list=_optional_list(plan.memory.sources),
+        skills_list=_optional_list(plan.skills.sources),
     )
-    report = _build_report(
+    report = build_report(
         spec,
-        resolved,
-        subagent_reports,
-        per_subagent,
+        plan,
+        native.reports,
+        native.per_subagent,
         supervisor_middleware,
         summary,
-        context,
         profiles,
     )
     return SupervisorAssembly(
         graph=graph,
         report=report,
         delegation_controller=controller,
-    )
-
-
-def _validate_subagents(spec: SupervisorSpec) -> None:
-    raw_definitions: Sequence[object] = cast(Sequence[object], spec.subagents)
-    for definition in raw_definitions:
-        if not isinstance(
-            definition,
-            (
-                SubAgentDefinition,
-                CompiledSubAgentDefinition,
-                AsyncSubAgentDefinition,
-            ),
-        ):
-            raise SubagentConfigurationError(
-                "subagents: unsupported subagent definition of type "
-                f"{type(definition).__name__}"
-            )
-    validate_unique_subagent_names(spec.subagents)
-    validate_experimental_async_subagents(
-        spec.subagents,
-        allow_experimental_async_subagents=(spec.allow_experimental_async_subagents),
-    )
-    validate_experimental_fork(
-        spec.subagents,
-        allow_experimental_fork=spec.allow_experimental_fork,
-    )
-    declarative_names = {
-        definition.name
-        for definition in spec.subagents
-        if isinstance(definition, SubAgentDefinition)
-    }
-    if _uses_controlled_general_purpose(spec):
-        declarative_names.add(DEFAULT_GENERAL_PURPOSE_NAME)
-    compiled_names = {
-        definition.name
-        for definition in spec.subagents
-        if not isinstance(definition, SubAgentDefinition)
-    }
-    spec.middleware.validate_for_subagents(
-        declarative_names=declarative_names,
-        compiled_names=compiled_names,
-    )
-    validate_checkpointer_value(spec.checkpointer)
-    validate_interrupt_checkpointer(
-        spec.checkpointer,
-        _interrupt_configured(spec),
     )
 
 
@@ -277,213 +226,6 @@ def _apply_profiles(
         )
     spec.profiles.apply(extra_reserved=extra_reserved)
     return spec.profiles
-
-
-def _rubric_middlewares(
-    middleware: Sequence[MiddlewareType],
-) -> tuple[RubricMiddleware, ...]:
-    return tuple(item for item in middleware if isinstance(item, RubricMiddleware))
-
-
-def _native_rubric_middlewares(spec: SupervisorSpec) -> tuple[RubricMiddleware, ...]:
-    scoped = [
-        spec.middleware.supervisor,
-        spec.middleware.workers,
-        *spec.middleware.worker_overrides.values(),
-    ]
-    found = [item for group in scoped for item in _rubric_middlewares(group)]
-    found.extend(
-        item
-        for definition in spec.subagents
-        if isinstance(definition, SubAgentDefinition)
-        for item in _rubric_middlewares(definition.middleware)
-    )
-    return tuple(found)
-
-
-def _native_rubric_middleware(spec: SupervisorSpec) -> RubricMiddleware | None:
-    native = _native_rubric_middlewares(spec)
-    return native[0] if native else None
-
-
-def _validate_rubric(spec: SupervisorSpec) -> None:
-    native_rubric = _native_rubric_middleware(spec)
-    if spec.rubric is not None and native_rubric is not None:
-        raise RubricConfigurationError(
-            "rubric: configure either rubric=... or a native RubricMiddleware, not both"
-        )
-    if native_rubric is not None and not spec.allow_experimental_rubric:
-        raise RubricConfigurationError(
-            "rubric: native RubricMiddleware requires allow_experimental_rubric=True"
-        )
-    if spec.rubric is None:
-        return
-    if not spec.allow_experimental_rubric:
-        raise RubricConfigurationError(
-            "rubric: rubric grading requires allow_experimental_rubric=True"
-        )
-
-
-def _rubric_report(spec: SupervisorSpec) -> RubricReport:
-    if spec.rubric is not None:
-        return RubricReport(
-            enabled=True,
-            max_iterations=spec.rubric.max_iterations,
-            model_source=spec.rubric.model_source,
-            tool_count=spec.rubric.tool_count,
-        )
-    native_rubric = _native_rubric_middleware(spec)
-    if native_rubric is None:
-        return RubricReport()
-    # deepagents 0.7.x stores native rubric tools on the private ``_tools``
-    # slot; prefer a public ``tools`` attribute if upstream adds one.
-    tools = getattr(native_rubric, "tools", None)
-    if tools is None:
-        tools = getattr(native_rubric, "_tools", ())
-    return RubricReport(
-        enabled=True,
-        max_iterations=int(getattr(native_rubric, "max_iterations", 0) or 0),
-        model_source="host_middleware",
-        tool_count=len(tuple(tools or ())),
-    )
-
-
-def _rubric_middleware(
-    spec: SupervisorSpec,
-) -> MiddlewareType | None:
-    if spec.rubric is None:
-        return None
-    rubric = spec.rubric
-    return RubricMiddleware(
-        model=rubric.model,
-        system_prompt=rubric.system_prompt,
-        tools=list(rubric.tools),
-        max_iterations=rubric.max_iterations,
-        on_evaluation=rubric.on_evaluation,
-    )
-
-
-def _context_plan(
-    spec: SupervisorSpec,
-    backend: BackendProtocol,
-) -> tuple[
-    list[str] | None,
-    MiddlewareType | None,
-    list[str] | None,
-    ContextReport,
-]:
-    memory_list: list[str] | None = None
-    memory_middleware: MiddlewareType | None = None
-    memory_count = 0
-    memory_cache_prefix = True
-    memory_managed_by = "absent"
-
-    if isinstance(spec.memory, MemoryConfiguration):
-        memory_count = spec.memory.source_count
-        memory_cache_prefix = spec.memory.cache_memory_prefix
-        if spec.memory.cache_memory_prefix:
-            memory_list = list(spec.memory.sources)
-            memory_managed_by = "upstream"
-        else:
-            if any(
-                item.name == "MemoryMiddleware" for item in spec.middleware.supervisor
-            ):
-                raise MiddlewareConfigurationError(
-                    "middleware.supervisor: MemoryMiddleware is reserved when "
-                    "memory.cache_memory_prefix=False"
-                )
-            memory_middleware = MemoryMiddleware(
-                backend=backend,
-                sources=list(spec.memory.sources),
-                add_cache_control=False,
-            )
-            memory_managed_by = "package"
-    elif spec.memory is not None:
-        memory_count = len(spec.memory)
-        memory_list = list(spec.memory)
-        memory_managed_by = "upstream"
-
-    skills_list: list[str] | None = None
-    skills_count = 0
-    skills_managed_by = "absent"
-    if isinstance(spec.skills, SkillsConfiguration):
-        skills_count = spec.skills.source_count
-        skills_list = list(spec.skills.sources)
-        skills_managed_by = "upstream"
-    elif spec.skills is not None:
-        skills_count = len(spec.skills)
-        skills_list = list(spec.skills)
-        skills_managed_by = "upstream"
-
-    return (
-        memory_list,
-        memory_middleware,
-        skills_list,
-        ContextReport(
-            memory_source_count=memory_count,
-            memory_cache_prefix=memory_cache_prefix,
-            memory_managed_by=memory_managed_by,
-            skills_source_count=skills_count,
-            skills_managed_by=skills_managed_by,
-        ),
-    )
-
-
-def _has_permission_interrupt(
-    permissions: Sequence[FilesystemPermission] | None,
-) -> bool:
-    return permissions is not None and any(
-        permission.mode == "interrupt" for permission in permissions
-    )
-
-
-def _interrupt_configured(spec: SupervisorSpec) -> bool:
-    if spec.interrupt_on:
-        return True
-    if _has_permission_interrupt(spec.permissions):
-        return True
-    for definition in spec.subagents:
-        if not isinstance(definition, SubAgentDefinition):
-            continue
-        if definition.interrupt_on:
-            return True
-        effective_permissions = (
-            definition.permissions
-            if definition.permissions is not None
-            else spec.permissions
-        )
-        if _has_permission_interrupt(effective_permissions):
-            return True
-    return False
-
-
-def _has_general_purpose(subagents: Sequence[SubAgentDefinitionLike]) -> bool:
-    return any(
-        definition.name == DEFAULT_GENERAL_PURPOSE_NAME
-        and not isinstance(definition, AsyncSubAgentDefinition)
-        for definition in subagents
-    )
-
-
-def _uses_controlled_general_purpose(spec: SupervisorSpec) -> bool:
-    return spec.control_default_subagent and not _has_general_purpose(spec.subagents)
-
-
-def _uses_upstream_general_purpose(spec: SupervisorSpec) -> bool:
-    return not spec.control_default_subagent and not _has_general_purpose(
-        spec.subagents
-    )
-
-
-def _worker_required(spec: SupervisorSpec) -> bool:
-    if _uses_controlled_general_purpose(spec):
-        return True
-    return any(
-        isinstance(definition, SubAgentDefinition)
-        and definition.model is None
-        and definition.model_purpose == ModelPurpose.WORKER
-        for definition in spec.subagents
-    )
 
 
 def _summary_middleware(
@@ -505,10 +247,9 @@ def _delegation_controller(
 
 def _supervisor_middleware(
     spec: SupervisorSpec,
+    plan: AssemblyPlan,
     summary: MiddlewareType | None,
     controller: DelegationController | None,
-    memory_middleware: MiddlewareType | None = None,
-    rubric_middleware: MiddlewareType | None = None,
 ) -> list[MiddlewareType]:
     middleware: list[MiddlewareType] = []
     if spec.normalize_llm_errors:
@@ -516,10 +257,10 @@ def _supervisor_middleware(
     middleware.extend(spec.middleware.supervisor)
     if summary is not None:
         middleware.append(summary)
-    if memory_middleware is not None:
-        middleware.append(memory_middleware)
-    if rubric_middleware is not None:
-        middleware.append(rubric_middleware)
+    if plan.memory.middleware is not None:
+        middleware.append(plan.memory.middleware)
+    if plan.rubric.middleware is not None:
+        middleware.append(plan.rubric.middleware)
     emitter = (
         DiagnosticEmitter(spec.diagnostics, spec.name)
         if spec.diagnostics is not None
@@ -697,15 +438,12 @@ def _default_general_purpose_definition(
 
 def _native_subagents(
     spec: SupervisorSpec,
+    plan: AssemblyPlan,
     resolved: ResolvedModelBindings,
     summary: MiddlewareType | None,
-) -> tuple[
-    list[Any],
-    tuple[SubagentReport, ...],
-    dict[str, tuple[str, ...]],
-]:
+) -> NativeSubagents:
     definitions: list[SubAgentDefinitionLike] = list(spec.subagents)
-    controlled_default = _uses_controlled_general_purpose(spec)
+    controlled_default = plan.default_subagent.controlled
     if controlled_default:
         definitions.insert(0, _default_general_purpose_definition(spec))
     native: list[Any] = []
@@ -739,10 +477,15 @@ def _native_subagents(
             native.append(_native_async(definition))
             reports.append(_async_report(definition))
             per_subagent[definition.name] = ()
-    return native, tuple(reports), per_subagent
+    return NativeSubagents(
+        definitions=tuple(native),
+        reports=tuple(reports),
+        per_subagent=MappingProxyType(per_subagent),
+    )
 
 
 def _create_graph(
+    *,
     spec: SupervisorSpec,
     resolved: ResolvedModelBindings,
     backend: BackendProtocol,
@@ -782,216 +525,5 @@ def _create_graph(
         ) from exc
 
 
-def _model_source_labels(
-    bindings: ModelBindings,
-) -> Mapping[ModelPurpose, str]:
-    labels: dict[ModelPurpose, str] = {}
-    for binding in bindings.bindings:
-        if binding.model is not None:
-            labels[binding.purpose] = f"injected:{type(binding.model).__name__}"
-        elif binding.catalog is not None:
-            labels[binding.purpose] = f"catalog:{binding.catalog}"
-        elif binding.inherit_from is not None:
-            labels[binding.purpose] = f"inherited:{binding.inherit_from}"
-    return labels
-
-
-def _subagent_warnings(spec: SupervisorSpec) -> list[str]:
-    warnings: list[str] = []
-    declarative_count = sum(
-        isinstance(definition, SubAgentDefinition) for definition in spec.subagents
-    )
-    if _uses_controlled_general_purpose(spec):
-        declarative_count += 1
-    compiled_count = sum(
-        isinstance(definition, CompiledSubAgentDefinition)
-        for definition in spec.subagents
-    )
-    async_count = sum(
-        isinstance(definition, AsyncSubAgentDefinition) for definition in spec.subagents
-    )
-    if (compiled_count or async_count) and spec.middleware.workers:
-        if async_count == 0:
-            warnings.append(
-                "middleware.workers: compiled subagents own their middleware "
-                "and are not modified"
-            )
-        else:
-            warnings.append(
-                "middleware.workers: compiled/async subagents own their "
-                "execution and do not receive injected worker middleware"
-            )
-    if spec.middleware.workers and declarative_count == 0:
-        warnings.append("middleware.workers: no declarative subagents are registered")
-    if spec.normalize_llm_errors and (compiled_count or async_count):
-        warnings.append(
-            "middleware.llm_errors: compiled/async subagents own their middleware "
-            "and are not normalized"
-        )
-    return warnings
-
-
-def _management_warnings(spec: SupervisorSpec) -> list[str]:
-    warnings: list[str] = []
-    if isinstance(spec.memory, MemoryConfiguration) and (
-        not spec.memory.cache_memory_prefix
-    ):
-        warnings.append(
-            "memory: the package adds MemoryMiddleware and passes memory=None "
-            "because cache_memory_prefix=False"
-        )
-        if any(definition.mode == SubAgentMode.FORK for definition in spec.subagents):
-            warnings.append(
-                "memory: package-managed memory is not inherited by fork "
-                "subagents; the upstream memory= path is disabled"
-            )
-    if spec.profiles is not None:
-        warnings.append(
-            "profiles: DeepAgents harness/provider profiles are beta and are "
-            "registered process-wide before assembly"
-        )
-    if spec.rubric is not None or _native_rubric_middleware(spec) is not None:
-        warnings.append(
-            "rubric: DeepAgents rubric grading is beta and activates only when "
-            "the invocation supplies a rubric in state"
-        )
-    if any(
-        isinstance(definition, AsyncSubAgentDefinition) for definition in spec.subagents
-    ):
-        warnings.append(
-            "async subagents are beta remote Agent Protocol workers and require "
-            "the async execution path"
-        )
-    return warnings
-
-
-def _report_warnings(
-    spec: SupervisorSpec,
-    summary: MiddlewareType | None,
-) -> tuple[str, ...]:
-    warnings: list[str] = []
-    if summary is None:
-        warnings.append(
-            "models.summarization: no explicit summarization binding; the "
-            "upstream default may use the supervisor model"
-        )
-    warnings.extend(_subagent_warnings(spec))
-    if _uses_upstream_general_purpose(spec):
-        warnings.append(
-            "general-purpose: upstream-owned default uses the supervisor model; "
-            "the WORKER binding and workers middleware do not apply"
-        )
-    if spec.diagnostics is not None and spec.diagnostics.async_callback is not None:
-        warnings.append(
-            "diagnostics: async callback is awaited only with ainvoke/astream; "
-            "sync execution uses the sync callback only"
-        )
-    warnings.extend(_management_warnings(spec))
-    return tuple(warnings)
-
-
-_UPSTREAM_GENERAL_PURPOSE_MIDDLEWARE = (
-    "FilesystemMiddleware",
-    "SummarizationMiddleware",
-    "PatchToolCallsMiddleware",
-)
-
-
-def _build_report(
-    spec: SupervisorSpec,
-    resolved: ResolvedModelBindings,
-    subagent_reports: tuple[SubagentReport, ...],
-    per_subagent: dict[str, tuple[str, ...]],
-    supervisor_middleware: list[MiddlewareType],
-    summary: MiddlewareType | None,
-    context: ContextReport,
-    profiles: ProfilesConfiguration | None,
-) -> AssemblyReport:
-    warnings = _report_warnings(spec, summary)
-    reports = list(subagent_reports)
-    per_subagent_report = dict(per_subagent)
-    if _uses_upstream_general_purpose(spec):
-        reports.insert(
-            0,
-            SubagentReport(
-                name=DEFAULT_GENERAL_PURPOSE_NAME,
-                kind=SubAgentKind.UPSTREAM_DEFAULT,
-                mode=SubAgentMode.ISOLATED,
-                model_source="upstream:supervisor",
-                middleware_names=_UPSTREAM_GENERAL_PURPOSE_MIDDLEWARE,
-                availability="available",
-                warnings=(
-                    "upstream-owned; WORKER binding and workers middleware "
-                    "do not apply",
-                ),
-            ),
-        )
-        per_subagent_report = {
-            DEFAULT_GENERAL_PURPOSE_NAME: _UPSTREAM_GENERAL_PURPOSE_MIDDLEWARE,
-            **per_subagent_report,
-        }
-    replaced_defaults: list[str] = []
-    if summary is not None:
-        replaced_defaults.append("SummarizationMiddleware")
-    worker_names: list[str] = []
-    if spec.normalize_llm_errors:
-        worker_names.append(LLM_ERROR_MIDDLEWARE_NAME)
-    worker_names.extend(item.name for item in spec.middleware.workers)
-    middleware = MiddlewareScopeReport(
-        supervisor_names=tuple(item.name for item in supervisor_middleware),
-        worker_names=tuple(worker_names),
-        per_subagent=per_subagent_report,
-        replaced_defaults=tuple(replaced_defaults),
-        warnings=warnings,
-    )
-    interrupt_configured = _interrupt_configured(spec)
-    delegation = None
-    if spec.delegation is not None:
-        delegation = DelegationReport(
-            max_concurrency=spec.delegation.policy.max_concurrency,
-            max_queue=spec.delegation.policy.max_queue,
-            deadline_seconds=spec.delegation.policy.deadline_seconds,
-            controller_reused=spec.delegation.controller is not None,
-            execution_mode="async",
-            warnings=("governed delegation requires ainvoke/astream",),
-        )
-    experimental_features: list[str] = []
-    if any(definition.mode == SubAgentMode.FORK for definition in spec.subagents):
-        experimental_features.append("forked_subagents")
-    if any(
-        isinstance(definition, AsyncSubAgentDefinition) for definition in spec.subagents
-    ):
-        experimental_features.append("async_subagents")
-    if profiles is not None:
-        experimental_features.append("harness_profiles")
-    if spec.rubric is not None or _native_rubric_middleware(spec) is not None:
-        experimental_features.append("rubric")
-    return AssemblyReport(
-        package_version=version("spawn-join-agent-deepagents"),
-        deepagents_version=deepagents.__version__,
-        supervisor_name=spec.name,
-        models=_model_source_labels(spec.models),
-        subagents=tuple(reports),
-        middleware=middleware,
-        delegation=delegation,
-        resources=ResourceReport(
-            backend="host" if spec.backend is not None else "default_state",
-            backend_kind=backend_kind(spec.backend),
-            store="host" if spec.store is not None else "absent",
-            checkpointer=(
-                "host" if checkpointer_present(spec.checkpointer) else "absent"
-            ),
-            interrupt_configured=interrupt_configured,
-            thread_id_required=interrupt_configured,
-            permissions=permission_report(spec.permissions),
-        ),
-        context=context,
-        profiles=ProfileReport(
-            harness_keys=profiles.harness_keys if profiles is not None else (),
-            provider_keys=profiles.provider_keys if profiles is not None else (),
-        ),
-        rubric=_rubric_report(spec),
-        warnings=warnings,
-        experimental_features=tuple(experimental_features),
-        diagnostics_enabled=spec.diagnostics is not None,
-    )
+def _optional_list(values: tuple[str, ...] | None) -> list[str] | None:
+    return None if values is None else list(values)
