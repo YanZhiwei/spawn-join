@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spawn-join-personal-assistant"
+name = "spawn-join-personal-agent"
 version = "0.0.1.dev0"
-description = "Personal assistant host application: durable work items, scheduling, approvals, and CLI for SpawnJoin."
+description = "Personal Agent host application: durable work items, scheduling, approvals, and CLI for SpawnJoin."
 readme = "README.md"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
@@ -22,7 +22,7 @@ dependencies = [
 Repository = "https://github.com/YanZhiwei/spawn-join"
 
 [project.scripts]
-spawn-join-personal-assistant = "spawn_join_personal_assistant.cli:main"
+spawn-join-personal-agent = "spawn_join_personal_agent.cli:main"
 
 [dependency-groups]
 dev = [
@@ -42,4 +42,4 @@ spawn-join-llm-provider-langchain = { path = "../../infra/llm-provider-langchain
 where = ["src"]
 
 [tool.setuptools.package-data]
-spawn_join_personal_assistant = ["py.typed"]
+spawn_join_personal_agent = ["py.typed"]

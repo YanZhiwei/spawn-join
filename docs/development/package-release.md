@@ -43,7 +43,7 @@ Actions page and choose one package or `all`. `all` builds in dependency order:
 6. `spawn-join-llm-model-sync`
 7. `spawn-join-agent-deepagents`
 8. `spawn-join-agent-work`
-9. `spawn-join-personal-assistant`
+9. `spawn-join-personal-agent`
 
 Each package is locked, synced, checked by the existing quality entry point, and
 built in isolation. The artifacts are uploaded to the release named by the

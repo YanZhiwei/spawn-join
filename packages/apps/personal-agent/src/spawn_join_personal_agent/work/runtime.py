@@ -1,4 +1,4 @@
-"""个人助理的 Agent Work 迁移接缝。
+"""个人智能体的 Agent Work 迁移接缝。
 
 独立队列由 agent-work 拥有；CLI 与 HITL 审批继续使用宿主兼容层。
 """
@@ -22,7 +22,7 @@ from spawn_join_agent_work import (
 
 from ..errors import HostConfigError
 
-_GOAL_KIND = "personal-assistant.goal"
+_GOAL_KIND = "personal-agent.goal"
 
 
 class GoalRuntime:

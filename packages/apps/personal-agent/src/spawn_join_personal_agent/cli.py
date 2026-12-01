@@ -1,4 +1,4 @@
-"""个人助理宿主的命令行接口。
+"""个人智能体宿主的命令行接口。
 
 六个子命令驱动可持久化的工作回路：``accept`` 录入目标，``due`` 列出
 未完成项，``run`` 执行一个有界调度周期（先恢复被中断的运行），
@@ -7,7 +7,7 @@
 模型绑定是宿主自有的资源：默认从模型目录构造（ADR-0008 环境边界），
 ``main`` 的 ``bindings`` 参数是离线/替代执行的显式注入接缝。
 
-退出码：0 成功；宿主错误为 1（stderr 带稳定的 ``personal-assistant:``
+退出码：0 成功；宿主错误为 1（stderr 带稳定的 ``personal-agent:``
 前缀）；用法错误同为 1。
 """
 
@@ -66,7 +66,7 @@ def _write(text: str, *, error: bool = False) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = _ArgumentParser(prog="personal-assistant")
+    parser = _ArgumentParser(prog="personal-agent")
     parser.add_argument(
         "--root",
         type=Path,
@@ -506,11 +506,11 @@ def main(
             try:
                 return asyncio.run(_serve_with_signals(config, bindings, args))
             except KeyboardInterrupt:
-                _write("personal-assistant: stopped")
+                _write("personal-agent: stopped")
                 return 130
         if args.command == "approve":
             return asyncio.run(_approve(config, bindings, args))
     except HostError as exc:
-        _write(f"personal-assistant: {exc}", error=True)
+        _write(f"personal-agent: {exc}", error=True)
         return 1
     return 0

@@ -35,7 +35,7 @@ SpawnJoin 将公共输入读取与校验、类型化模型配置、LangChain 模
 | [spawn-join-llm-model-sync](packages/infra/llm-model-sync/README.md) | 从 models.dev 等数据源手动同步元数据 | `spawn-join-model-sync` |
 | [spawn-join-agent-deepagents](packages/infra/agent-deepagents/README.md) | Supervisor 装配、模型绑定、Middleware、委派与恢复接缝 | `build_supervisor` |
 | [spawn-join-agent-work](packages/infra/agent-work/README.md) | 可复用长任务运行时：SQLite 存储、租约/fencing、重试、ZeroMQ 唤醒与常驻 runner；端口可替换 | `WorkRunner`、`SqliteWorkStore` |
-| [spawn-join-personal-assistant](packages/apps/personal-assistant/README.md) | 个人助理宿主应用：工作项、调度、审批、受限工作区执行与 `serve` 常驻模式 | `AppConfig`、`GoalRuntime` |
+| [spawn-join-personal-agent](packages/apps/personal-agent/README.md) | Personal Agent（个人智能体），在本地工作区内按个人目标调度任务、请求审批并汇报结果 | `AppConfig`、`GoalRuntime` |
 | [spawn-join-core](packages/core/spawn-join-core/README.md) | 共享基础；当前为骨架，无可调用的公共 API | `__version__` |
 
 应用组合 channel、适配包和 Agent 包；框架类型留在适配层，Core、LLM 协议包和 channel 包不依赖 LangChain。

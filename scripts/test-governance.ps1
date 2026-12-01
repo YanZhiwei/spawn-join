@@ -105,8 +105,8 @@ None.
     Write-FixtureFile $spec "**Status**: In Progress`n"
     Write-FixtureFile $tasks "- [ ] T001 First task.`n- [ ] T002 Second task.`n"
 
-    $assistantManifest = Join-Path $fixture 'packages/apps/personal-assistant/pyproject.toml'
-    $manifestText = "[project]`nname = 'spawn-join-personal-assistant'"
+    $assistantManifest = Join-Path $fixture 'packages/apps/personal-agent/pyproject.toml'
+    $manifestText = "[project]`nname = 'spawn-join-personal-agent'"
     Write-FixtureFile $assistantManifest $manifestText
     Write-FixtureFile (Join-Path $fixture 'packages/core/core/pyproject.toml') "[project]`nname = 'spawn-join-core'"
     Write-FixtureFile (Join-Path $fixture 'packages/local-only/example/pyproject.toml') "[project]`nname = 'local-only'"
@@ -116,35 +116,35 @@ jobs:
   packages:
     strategy:
       matrix:
-        package: [spawn-join-core, 'spawn-join-personal-assistant']
+        package: [spawn-join-core, 'spawn-join-personal-agent']
   unrelated:
     strategy:
       matrix:
-        package: [spawn-join-personal-assistant]
+        package: [spawn-join-personal-agent]
 '@
     Write-FixtureFile $workflow $matrixText
     $profilePath = Join-Path $fixture '.specify/extensions/quality/quality-config.yml'
     $profileText = @'
 standards:
-  - id: spawn-join-personal-assistant
+  - id: spawn-join-personal-agent
 profiles:
   - id: shared-tool-policy
     match: ["packages/infra/retired/**"]
   - id: spawn-join-core
     commands: {quality: "pwsh -File scripts/quality.ps1 -Package spawn-join-core"}
-  - id: "spawn-join-personal-assistant"
-    commands: {quality: "pwsh -File scripts/quality.ps1 -Package spawn-join-personal-assistant"}
+  - id: "spawn-join-personal-agent"
+    commands: {quality: "pwsh -File scripts/quality.ps1 -Package spawn-join-personal-agent"}
 '@
     Write-FixtureFile $profilePath $profileText
     $runner = Join-Path $fixture 'scripts/quality.ps1'
     $runnerText = @'
 param(
-    [ValidateSet('spawn-join-core', 'spawn-join-personal-assistant')]
+    [ValidateSet('spawn-join-core', 'spawn-join-personal-agent')]
     [string]$Package
 )
 $packages = [ordered]@{
     'spawn-join-core' = @{ Build = @('spawn-join-core') }
-    'spawn-join-personal-assistant' = @{ Build = @('spawn-join-core', 'spawn-join-personal-assistant') }
+    'spawn-join-personal-agent' = @{ Build = @('spawn-join-core', 'spawn-join-personal-agent') }
 }
 '@
     Write-FixtureFile $runner $runnerText
@@ -160,24 +160,24 @@ $packages = [ordered]@{
 
     Test-GovernanceResult 'valid structure with two shareable distributions' $true 'Package coverage: 2 distributions'
 
-    Write-FixtureFile $workflow ($matrixText.Replace("'spawn-join-personal-assistant'", 'spawn-join-retired'))
+    Write-FixtureFile $workflow ($matrixText.Replace("'spawn-join-personal-agent'", 'spawn-join-retired'))
     Test-GovernanceResult 'same-sized CI matrix reports the missing and extra packages' $false @(
-        'matrix.package: missing package: spawn-join-personal-assistant', 'matrix.package: extra package: spawn-join-retired')
-    Write-FixtureFile $workflow ($matrixText.Replace("[spawn-join-core, 'spawn-join-personal-assistant']", 'spawn-join-core'))
+        'matrix.package: missing package: spawn-join-personal-agent', 'matrix.package: extra package: spawn-join-retired')
+    Write-FixtureFile $workflow ($matrixText.Replace("[spawn-join-core, 'spawn-join-personal-agent']", 'spawn-join-core'))
     Test-GovernanceResult 'an unreadable CI package list fails the gate' $false 'matrix.package must list distribution names'
     Write-FixtureFile $workflow $matrixText
 
-    Write-FixtureFile $profilePath ($profileText.Replace('"spawn-join-personal-assistant"', '"spawn-join-retired"'))
+    Write-FixtureFile $profilePath ($profileText.Replace('"spawn-join-personal-agent"', '"spawn-join-retired"'))
     Test-GovernanceResult 'only package profile IDs count towards coverage' $false @(
-        'profiles: missing package: spawn-join-personal-assistant', 'profiles: extra package: spawn-join-retired')
+        'profiles: missing package: spawn-join-personal-agent', 'profiles: extra package: spawn-join-retired')
     Write-FixtureFile $profilePath $profileText
 
-    Write-FixtureFile $runner ($runnerText.Replace("personal-assistant')]", "retired')]"))
+    Write-FixtureFile $runner ($runnerText.Replace("personal-agent')]", "retired')]"))
     Test-GovernanceResult 'the accepted -Package values are checked independently' $false @(
-        'ValidateSet: missing package: spawn-join-personal-assistant', 'ValidateSet: extra package: spawn-join-retired')
-    Write-FixtureFile $runner ($runnerText.Replace("'spawn-join-personal-assistant' = @{", "'spawn-join-retired' = @{"))
+        'ValidateSet: missing package: spawn-join-personal-agent', 'ValidateSet: extra package: spawn-join-retired')
+    Write-FixtureFile $runner ($runnerText.Replace("'spawn-join-personal-agent' = @{", "'spawn-join-retired' = @{"))
     Test-GovernanceResult 'build dependencies cannot stand in for package table keys' $false @(
-        '$packages: missing package: spawn-join-personal-assistant', '$packages: extra package: spawn-join-retired')
+        '$packages: missing package: spawn-join-personal-agent', '$packages: extra package: spawn-join-retired')
     Write-FixtureFile $runner $runnerText
 
     $newManifest = Join-Path $fixture 'packages/new-group/new-folder/pyproject.toml'
@@ -186,13 +186,13 @@ $packages = [ordered]@{
         'matrix.package: missing package: spawn-join-new', 'profiles: missing package: spawn-join-new',
         'ValidateSet: missing package: spawn-join-new', '$packages: missing package: spawn-join-new')
     Write-FixtureFile $newManifest $manifestText
-    Test-GovernanceResult 'two manifests cannot claim the same distribution name' $false 'duplicate package: spawn-join-personal-assistant'
+    Test-GovernanceResult 'two manifests cannot claim the same distribution name' $false 'duplicate package: spawn-join-personal-agent'
     Remove-Item -LiteralPath $newManifest
 
     Remove-Item -LiteralPath $assistantManifest
     Test-GovernanceResult 'a removed manifest exposes stale registrations' $false @(
-        'matrix.package: extra package: spawn-join-personal-assistant', 'profiles: extra package: spawn-join-personal-assistant',
-        'ValidateSet: extra package: spawn-join-personal-assistant', '$packages: extra package: spawn-join-personal-assistant')
+        'matrix.package: extra package: spawn-join-personal-agent', 'profiles: extra package: spawn-join-personal-agent',
+        'ValidateSet: extra package: spawn-join-personal-agent', '$packages: extra package: spawn-join-personal-agent')
     Write-FixtureFile $assistantManifest $manifestText
 
     $archived = 'specs/001-archived'

@@ -42,7 +42,7 @@ spawn-join/
 │   │   ├── llm-model-sync/            # 独立 uv project、环境和锁文件
 │   │   └── llm-provider-langchain/    # 独立 uv project、环境和锁文件
 │   └── apps/                          # 可独立交付的宿主应用分组
-│       └── personal-assistant/        # 独立 uv project、环境和锁文件；个人助理宿主应用
+│       └── personal-agent/        # 独立 uv project、环境和锁文件；个人智能体宿主应用
 ├── AGENTS.md                      # Agent 工作约定和治理入口
 ├── pyproject.toml                 # tool-only 配置，不是根级 Python/uv project
 ├── README.md                      # 面向使用者的项目概览

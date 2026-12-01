@@ -137,7 +137,7 @@ await runner.astop()   # 停止领取、释放在飞租约、关闭 notifier，�
 ## 与相邻包的关系
 
 - `spawn-join-agent-deepagents` 负责 Agent 装配，不实现数据库/后台调度；
-- `spawn-join-personal-assistant` 组合本包与 agent 包；HITL 审批仍在宿主兼容层；
+- `spawn-join-personal-agent` 组合本包与 agent 包；HITL 审批仍在宿主兼容层；
 - 依赖方向：宿主 → `agent-work`；本包不依赖 LangChain、模型包或 Agent 包。
 
 ## 开发与测试

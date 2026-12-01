@@ -15,7 +15,7 @@
 | `spawn-join-llm-model-sync` | `spawn_join_llm_model_sync` | [`packages/infra/llm-model-sync`](../../packages/infra/llm-model-sync/) | `infra` | 手动模型元数据同步、源注册和确定性快照生成 |
 | `spawn-join-agent-deepagents` | `spawn_join_agent_deepagents` | [`packages/infra/agent-deepagents`](../../packages/infra/agent-deepagents/) | `infra` | DeepAgents 产品装配、模型用途绑定、Middleware 作用域、受控委派、诊断和恢复边界 |
 | `spawn-join-agent-work` | `spawn_join_agent_work` | [`packages/infra/agent-work`](../../packages/infra/agent-work/) | `infra` | 可复用长任务运行时：端口化存储/唤醒、SQLite+ZeroMQ 桌面默认、租约/重试/关闭语义 |
-| `spawn-join-personal-assistant` | `spawn_join_personal_assistant` | [`packages/apps/personal-assistant`](../../packages/apps/personal-assistant/) | `apps` | 个人助理宿主应用：目标队列、HITL 审批持久化、受限工作区装配与 CLI；组合 agent、work 与模型适配包 |
+| `spawn-join-personal-agent` | `spawn_join_personal_agent` | [`packages/apps/personal-agent`](../../packages/apps/personal-agent/) | `apps` | 个人智能体宿主应用：目标队列、HITL 审批持久化、受限工作区装配与 CLI；组合 agent、work 与模型适配包 |
 
 当前 LLM 包已实现渠道/选项契约、真实 Provider channel transport、LangChain 模型工厂和
 手动元数据同步；agent 包负责 DeepAgents 产品装配、执行策略和诊断接缝。新增模块前，先确认
@@ -55,7 +55,7 @@
     │       └── spawn-join-llm-provider-langchain
     ├── spawn-join-agent-work
     │       └── pyzmq
-    └── spawn-join-personal-assistant
+    └── spawn-join-personal-agent
             ├── spawn-join-agent-deepagents
             ├── spawn-join-agent-work
             ├── spawn-join-llm-provider-langchain
@@ -114,7 +114,7 @@ spawn-join-llm-model-sync ──> spawn-join-llm-provider
 | `spawn-join-llm-model-sync` | `packages/infra/llm-model-sync/.venv/` | `packages/infra/llm-model-sync/uv.lock` | `spawn-join-llm-provider`、`spawn-join-common`、`spawn-join-llm-provider-langchain` 的相对路径源（后者仅 dev） |
 | `spawn-join-agent-deepagents` | `packages/infra/agent-deepagents/.venv/` | `packages/infra/agent-deepagents/uv.lock` | `spawn-join-llm-provider-langchain` 的相对路径源；Common 仅传递解析 |
 | `spawn-join-agent-work` | `packages/infra/agent-work/.venv/` | `packages/infra/agent-work/uv.lock` | 无 SpawnJoin 运行时依赖；`pyzmq` 来自 PyPI |
-| `spawn-join-personal-assistant` | `packages/apps/personal-assistant/.venv/` | `packages/apps/personal-assistant/uv.lock` | `spawn-join-agent-deepagents`、`spawn-join-agent-work`、`spawn-join-llm-provider-langchain` 的相对路径源 |
+| `spawn-join-personal-agent` | `packages/apps/personal-agent/.venv/` | `packages/apps/personal-agent/uv.lock` | `spawn-join-agent-deepagents`、`spawn-join-agent-work`、`spawn-join-llm-provider-langchain` 的相对路径源 |
 
 包间的发布依赖仍然写在 `[project].dependencies` 中；仅开发期的本地路径解析写在对应
 `pyproject.toml` 的 `[tool.uv.sources]` 中。这样既保留 Distribution 的发布元数据，

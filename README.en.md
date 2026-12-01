@@ -38,7 +38,7 @@ published to PyPI. Core is currently a scaffold.
 | [spawn-join-llm-model-sync](packages/infra/llm-model-sync/README.en.md) | Manual metadata synchronization from sources such as models.dev | `spawn-join-model-sync` |
 | [spawn-join-agent-deepagents](packages/infra/agent-deepagents/README.en.md) | Supervisor assembly, model bindings, middleware, delegation, and recovery seams | `build_supervisor` |
 | [spawn-join-agent-work](packages/infra/agent-work/README.en.md) | Reusable durable work runtime: SQLite storage, leases/fencing, retries, ZeroMQ wake-ups, and a long-running runner; replaceable ports | `WorkRunner`, `SqliteWorkStore` |
-| [spawn-join-personal-assistant](packages/apps/personal-assistant/README.en.md) | Personal assistant host: work items, scheduling, approvals, confined execution, and a `serve` loop | `AppConfig`, `GoalRuntime` |
+| [spawn-join-personal-agent](packages/apps/personal-agent/README.en.md) | Personal Agent, a local host that schedules tasks for personal goals, requests approval, and reports results within a confined workspace | `AppConfig`, `GoalRuntime` |
 | [spawn-join-core](packages/core/spawn-join-core/README.en.md) | Shared foundations; currently a scaffold with no callable public API | `__version__` |
 
 Applications compose the channel, adapter, and agent packages. Framework types stay in the adapters;
