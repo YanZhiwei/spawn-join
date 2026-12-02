@@ -22,10 +22,8 @@ if TYPE_CHECKING:
     from fastmcp.mcp_config import RemoteMCPServer, StdioMCPServer
     from langchain.mcp import MCPAdapter
 
-    # 内部模块共享配置记录，避免新增公共类型。
-    from spawn_join_agent_deepagents.mcp._config import (
-        _Configuration,  # pyright: ignore[reportPrivateUsage]
-    )
+    # Share the internal configuration record without adding a public type.
+    from ._config import Configuration
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -138,7 +136,7 @@ async def _owned_stack() -> AsyncGenerator[AsyncExitStack, None]:
 
 
 @asynccontextmanager
-async def open_catalog(configuration: _Configuration) -> AsyncGenerator[_Catalog, None]:
+async def open_catalog(configuration: Configuration) -> AsyncGenerator[_Catalog, None]:
     """持有适配器上下文，提供保留原始身份的原生工具。"""
     tools: dict[tuple[str, str], BaseTool] = {}
     failures: dict[str, _Failure] = {}

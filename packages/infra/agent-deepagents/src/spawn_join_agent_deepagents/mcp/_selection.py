@@ -14,16 +14,14 @@ from spawn_join_agent_deepagents.mcp._types import (
 )
 
 if TYPE_CHECKING:
-    # 复用内部配置记录，避免新增公共类型。
-    from spawn_join_agent_deepagents.mcp._config import (
-        _Configuration,  # pyright: ignore[reportPrivateUsage]
-    )
+    # Share the internal configuration record without adding a public type.
+    from ._config import Configuration
 
 _Identity = tuple[str, str]
 
 
 def select_tools(
-    configuration: _Configuration,
+    configuration: Configuration,
     catalog: Mapping[_Identity, BaseTool],
     report: McpLoadReport,
     failures: Mapping[str, McpLoadError],

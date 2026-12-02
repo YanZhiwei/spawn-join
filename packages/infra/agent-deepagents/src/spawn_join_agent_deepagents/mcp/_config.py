@@ -35,7 +35,9 @@ class _ToolSelection:
 
 
 @dataclass(frozen=True, slots=True, repr=False)
-class _Configuration:
+class Configuration:
+    """Validated MCP configuration shared inside the MCP package; not exported."""
+
     official: MCPConfig
     request_timeouts: Mapping[str, float | None]
     optional_servers: frozenset[str]
@@ -199,7 +201,7 @@ def _reject_constant(_: str) -> NoReturn:
     raise McpConfigurationError("MCP JSON: non-finite number")
 
 
-def _read(path: Path, environ: Mapping[str, str]) -> _Configuration:
+def _read(path: Path, environ: Mapping[str, str]) -> Configuration:
     try:
         raw: object = json.loads(
             path.read_text(encoding="utf-8-sig"),
@@ -257,14 +259,14 @@ def _read(path: Path, environ: Mapping[str, str]) -> _Configuration:
         raise McpConfigurationError(
             "mcpServers: invalid official configuration"
         ) from exc
-    return _Configuration(
+    return Configuration(
         official, MappingProxyType(timeouts), optional, disabled, startup, selections
     )
 
 
 async def read_configuration(
     path: str | Path, *, environ: Mapping[str, str] | None = None
-) -> _Configuration:
+) -> Configuration:
     """在线程中校验配置文件，不启动客户端或进程。"""
     snapshot = _READER.as_string_mapping(
         os.environ if environ is None else environ, "MCP environment"

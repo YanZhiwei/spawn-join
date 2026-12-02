@@ -167,10 +167,6 @@ def test_internal_modules_are_not_exported() -> None:
         assert name not in package.__all__
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T011 removes the reportPrivateUsage suppression",
-)
 def test_mcp_sources_do_not_suppress_private_usage() -> None:
     mcp_dir = Path(package.__file__).parent / "mcp"
     offenders = [
