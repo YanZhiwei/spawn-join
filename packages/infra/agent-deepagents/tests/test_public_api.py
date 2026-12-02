@@ -10,6 +10,8 @@ import spawn_join_agent_deepagents.llm_errors as llm_errors
 import spawn_join_agent_deepagents.middleware as middleware
 from spawn_join_agent_deepagents import (
     AgentConfigurationError,
+    AgentError,
+    AgentRuntimeError,
     ContextConfigurationError,
     DelegationQueueFullError,
     DelegationTimeoutError,
@@ -39,43 +41,27 @@ _RUNTIME_SUBCLASSES = [
 ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AgentError/AgentRuntimeError are exported by T006",
-)
 def test_configuration_error_types_inherit_from_the_package_bases() -> None:
-    agent_error = getattr(package, "AgentError")
-    agent_runtime_error = getattr(package, "AgentRuntimeError")
     for error_type in _SUBCLASSES:
         assert issubclass(error_type, AgentConfigurationError)
-        assert issubclass(error_type, agent_error)
-        assert not issubclass(error_type, agent_runtime_error)
+        assert issubclass(error_type, AgentError)
+        assert not issubclass(error_type, AgentRuntimeError)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AgentError/AgentRuntimeError are exported by T006",
-)
 def test_runtime_delegation_errors_are_not_configuration_errors() -> None:
-    agent_error = getattr(package, "AgentError")
-    agent_runtime_error = getattr(package, "AgentRuntimeError")
     for error_type in _RUNTIME_SUBCLASSES:
-        assert issubclass(error_type, agent_runtime_error)
-        assert issubclass(error_type, agent_error)
+        assert issubclass(error_type, AgentRuntimeError)
+        assert issubclass(error_type, AgentError)
         assert not issubclass(error_type, AgentConfigurationError)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AgentError is exported by T006",
-)
 def test_llm_call_error_stays_independent_from_agent_error() -> None:
-    agent_error = getattr(package, "AgentError")
-    assert not issubclass(LLMCallError, agent_error)
+    assert not issubclass(LLMCallError, AgentError)
 
 
 def test_unsupported_sync_delegation_stays_a_configuration_error() -> None:
     assert issubclass(UnsupportedSyncDelegationError, AgentConfigurationError)
+    assert not issubclass(UnsupportedSyncDelegationError, AgentRuntimeError)
 
 
 def test_error_message_does_not_include_the_cause_text() -> None:
@@ -93,6 +79,8 @@ def test_error_message_does_not_include_the_cause_text() -> None:
 
 _CURRENT_PUBLIC_NAMES = {
     "AgentConfigurationError",
+    "AgentError",
+    "AgentRuntimeError",
     "AssemblyReport",
     "AsyncDiagnosticCallback",
     "AsyncSubAgentDefinition",

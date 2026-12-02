@@ -18,6 +18,8 @@ from .diagnostics import (
 )
 from .errors import (
     AgentConfigurationError,
+    AgentError,
+    AgentRuntimeError,
     ContextConfigurationError,
     ContextOverflowLLMError,
     DelegationQueueFullError,
@@ -78,6 +80,8 @@ from .supervisor import SupervisorAssembly, SupervisorSpec, build_supervisor
 
 __all__ = [
     "AgentConfigurationError",
+    "AgentError",
+    "AgentRuntimeError",
     "AssemblyReport",
     "AsyncDiagnosticCallback",
     "AsyncSubAgentDefinition",

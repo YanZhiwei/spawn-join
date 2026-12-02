@@ -8,11 +8,11 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-import spawn_join_agent_deepagents as package
 from langchain.tools.tool_node import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from spawn_join_agent_deepagents.errors import (
     AgentConfigurationError,
+    AgentRuntimeError,
     DelegationQueueFullError,
     DelegationTimeoutError,
     UnsupportedSyncDelegationError,
@@ -44,14 +44,9 @@ def test_policy_validation() -> None:
         DelegationPolicy(max_concurrency=1, max_queue=0, deadline_seconds=0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AgentRuntimeError is exported by T006",
-)
 def test_delegation_runtime_errors_are_not_configuration_errors() -> None:
-    runtime_error = getattr(package, "AgentRuntimeError")
     for error_type in (DelegationQueueFullError, DelegationTimeoutError):
-        assert issubclass(error_type, runtime_error)
+        assert issubclass(error_type, AgentRuntimeError)
         assert not issubclass(error_type, AgentConfigurationError)
 
 
@@ -103,8 +98,10 @@ def test_queue_full_is_rejected() -> None:
         first = asyncio.create_task(controller.run(blocker, subagent_name="first"))
         await _wait_until(lambda: controller.active_count == 1)
 
-        with pytest.raises(DelegationQueueFullError):
+        with pytest.raises(DelegationQueueFullError) as caught:
             await controller.run(blocker, subagent_name="second")
+        assert isinstance(caught.value, AgentRuntimeError)
+        assert not isinstance(caught.value, AgentConfigurationError)
 
         release.set()
         await first
@@ -129,8 +126,10 @@ def test_deadline_covers_queue_wait() -> None:
         async def quick() -> None:
             return None
 
-        with pytest.raises(DelegationTimeoutError, match="queued"):
+        with pytest.raises(DelegationTimeoutError, match="queued") as caught:
             await controller.run(quick, subagent_name="queued")
+        assert isinstance(caught.value, AgentRuntimeError)
+        assert not isinstance(caught.value, AgentConfigurationError)
 
         assert controller.waiting_count == 0
 
@@ -150,8 +149,10 @@ def test_deadline_covers_execution() -> None:
         async def slow() -> None:
             await asyncio.sleep(2)
 
-        with pytest.raises(DelegationTimeoutError, match="deadline"):
+        with pytest.raises(DelegationTimeoutError, match="deadline") as caught:
             await controller.run(slow, subagent_name="slow")
+        assert isinstance(caught.value, AgentRuntimeError)
+        assert not isinstance(caught.value, AgentConfigurationError)
 
         assert controller.active_count == 0
         assert controller.waiting_count == 0
