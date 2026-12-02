@@ -97,10 +97,6 @@ def test_reports_preserve_empty_success_disabled_and_unattempted_states() -> Non
     assert all(item.error_code is None and item.error_stage is None for item in servers)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T012 replaces internal asserts with explicit RuntimeError checks",
-)
 def test_internal_mcp_invariants_fail_explicitly() -> None:
     adapter = cast(Any, SimpleNamespace(client=object()))
     with pytest.raises(RuntimeError, match="unexpected client group type"):

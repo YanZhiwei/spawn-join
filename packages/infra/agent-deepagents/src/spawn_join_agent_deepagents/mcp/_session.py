@@ -64,7 +64,8 @@ async def _initialize(
     from langchain.mcp import as_langchain_tool
 
     group = adapter.client
-    assert isinstance(group, ClientGroup)
+    if not isinstance(group, ClientGroup):
+        raise RuntimeError("MCP adapter: unexpected client group type")
     stage: Literal["connect", "discover", "convert"] = "connect"
     try:
         async with asyncio.timeout(startup_timeout):
@@ -97,7 +98,8 @@ def _load_report(reports: list[McpServerReport]) -> McpLoadReport:
 
 def _load_error(failure: _Failure, report: McpLoadReport) -> McpLoadError:
     server = failure.report
-    assert server.error_stage is not None and server.error_code is not None
+    if server.error_stage is None or server.error_code is None:
+        raise RuntimeError("MCP load failure metadata is incomplete")
     error = McpLoadError(server.name, server.error_stage, server.error_code, report)
     error.__cause__ = failure.cause
     return error
