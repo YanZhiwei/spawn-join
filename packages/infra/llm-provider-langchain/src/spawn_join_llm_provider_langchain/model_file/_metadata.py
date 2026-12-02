@@ -42,20 +42,20 @@ def resolve_metadata(
     """Resolve shared, channel, and inline metadata for one entry."""
     if document is None or entry.metadata_ref is None:
         return None
+    channel = document.channels.get(entry.name)
+    if channel is not None and channel.base_model != entry.metadata_ref:
+        location = (
+            f"metadata file {metadata_file}: " if metadata_file is not None else ""
+        )
+        raise ConfigurationError(
+            f"{location}models.{entry.name}.metadata_ref: metadata channel "
+            f"base_model {channel.base_model!r} does not match "
+            f"{entry.metadata_ref!r}"
+        )
     shared = document.models.get(entry.metadata_ref)
     if shared is None:
         return None
-    channel = document.channels.get(entry.name)
     if channel is not None:
-        if channel.base_model != entry.metadata_ref:
-            location = (
-                f"metadata file {metadata_file}: " if metadata_file is not None else ""
-            )
-            raise ConfigurationError(
-                f"{location}models.{entry.name}.metadata_ref: metadata channel "
-                f"base_model {channel.base_model!r} does not match "
-                f"{entry.metadata_ref!r}"
-            )
         shared = apply_metadata_override(shared, channel.override)
     if entry.metadata is not None:
         shared = apply_metadata_override(shared, entry.metadata)
