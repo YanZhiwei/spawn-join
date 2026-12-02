@@ -95,8 +95,9 @@ LLMCallError(Exception)                 # 独立错误树
 - MCP 配置/选择/生命周期/加载测试：87 passed；`test_mcp_loading.py` 的内部不变量在正常和
   `python -O` 下均通过。
 - MCP 源码文档统一为英文，静态检查确认不存在 `reportPrivateUsage` 抑制。
-- 包级质量门（Pyright strict、pytest、wheel/sdist、隔离安装和 MCP extra probe）由 T016 执行；
-  本 ADR 不把尚未执行的检查写成通过。
+- `pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-deepagents`：exit 0；
+  `uv lock --check`、`uv sync --locked --extra mcp`、Black、isort、Ruff、Pyright strict、
+  pytest（321 passed）、wheel/sdist、隔离安装、`pip check` 和 MCP extra probe 全部通过。
 
 当前状态仍为 Proposed；实现和审查完成后由维护者决定是否 Accepted。
 
