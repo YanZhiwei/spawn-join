@@ -17,8 +17,8 @@ def _write(tmp_path: Path, text: str, name: str = "model.yaml") -> Path:
     return path
 
 
-def _model_v2() -> str:
-    return """\
+def _model_v2(*, fast_metadata_ref: str = "openai/gpt-5") -> str:
+    return f"""\
 schema_version: 2
 default: fast
 models:
@@ -27,7 +27,7 @@ models:
     endpoint: https://api.example.com/v1
     model: gpt-5
     api_key_env: FAST_API_KEY
-    metadata_ref: openai/gpt-5
+    metadata_ref: {fast_metadata_ref}
     metadata_source:
       models.dev:
         provider: openai
@@ -270,14 +270,15 @@ def test_inline_metadata_wins_over_snapshot(tmp_path: Path) -> None:
     assert fast.metadata.pricing.rates[0].amount == 0.5
 
 
-def test_channel_base_model_mismatch_names_snapshot_path(tmp_path: Path) -> None:
-    path = _write(tmp_path, _model_v2())
+@pytest.mark.parametrize("has_shared_model", [True, False], ids=["present", "missing"])
+def test_channel_base_model_mismatch_names_snapshot_path(
+    tmp_path: Path, has_shared_model: bool
+) -> None:
+    path = _write(tmp_path, _model_v2(fast_metadata_ref="openai/other"))
     snapshot_data = _snapshot()
-    channels = cast("dict[str, object]", snapshot_data["channels"])
-    channel = cast("dict[str, object]", channels["fast"])
-    channel["base_model"] = "openai/other"
-    models = cast("dict[str, object]", snapshot_data["models"])
-    models["openai/other"] = dict(cast("dict[str, object]", models["openai/gpt-5"]))
+    if has_shared_model:
+        models = cast("dict[str, object]", snapshot_data["models"])
+        models["openai/other"] = models["openai/gpt-5"]
     snapshot = tmp_path / "model-metadata.json"
     snapshot.write_text(json.dumps(snapshot_data), encoding="utf-8")
 
@@ -285,9 +286,22 @@ def test_channel_base_model_mismatch_names_snapshot_path(tmp_path: Path) -> None
     with pytest.raises(ConfigurationError) as excinfo:
         _ = catalog.models
 
-    message = str(excinfo.value)
-    assert str(snapshot) in message
-    assert "does not match" in message
+    assert str(excinfo.value) == (
+        f"metadata file {snapshot}: models.fast.metadata_ref: metadata channel "
+        "base_model 'openai/gpt-5' does not match 'openai/other'"
+    )
+
+
+def test_missing_channel_and_shared_model_returns_no_metadata(tmp_path: Path) -> None:
+    path = _write(tmp_path, _model_v2(fast_metadata_ref="openai/other"))
+    snapshot_data = _snapshot()
+    channels = cast("dict[str, object]", snapshot_data["channels"])
+    del channels["fast"]
+    snapshot = tmp_path / "model-metadata.json"
+    snapshot.write_text(json.dumps(snapshot_data), encoding="utf-8")
+
+    catalog = ModelCatalog.from_file(path, env_file=None, metadata_file=snapshot)
+    assert catalog.get("fast").metadata is None
 
 
 def test_unsupported_snapshot_version_names_path(tmp_path: Path) -> None:
