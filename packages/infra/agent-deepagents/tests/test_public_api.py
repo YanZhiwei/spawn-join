@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib.metadata import metadata, requires
+from pathlib import Path
 
 import pytest
 import spawn_join_agent_deepagents as package
@@ -164,6 +165,20 @@ def test_internal_modules_are_not_exported() -> None:
         "interrupts",
     ):
         assert name not in package.__all__
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="T011 removes the reportPrivateUsage suppression",
+)
+def test_mcp_sources_do_not_suppress_private_usage() -> None:
+    mcp_dir = Path(package.__file__).parent / "mcp"
+    offenders = [
+        path.name
+        for path in mcp_dir.glob("*.py")
+        if "reportPrivateUsage" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
 
 
 def test_legacy_import_entries_resolve_to_canonical_objects() -> None:
