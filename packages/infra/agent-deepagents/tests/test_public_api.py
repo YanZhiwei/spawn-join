@@ -13,6 +13,7 @@ from spawn_join_agent_deepagents import (
     ContextConfigurationError,
     DelegationQueueFullError,
     DelegationTimeoutError,
+    LLMCallError,
     MiddlewareConfigurationError,
     ModelBindingError,
     ProfileConfigurationError,
@@ -26,21 +27,55 @@ _SUBCLASSES = [
     ModelBindingError,
     SubagentConfigurationError,
     MiddlewareConfigurationError,
-    DelegationQueueFullError,
-    DelegationTimeoutError,
     UnsupportedSyncDelegationError,
     RecoveryConfigurationError,
     ContextConfigurationError,
     ProfileConfigurationError,
     RubricConfigurationError,
 ]
+_RUNTIME_SUBCLASSES = [
+    DelegationQueueFullError,
+    DelegationTimeoutError,
+]
 
 
-@pytest.mark.parametrize("error_type", _SUBCLASSES)
-def test_error_types_inherit_from_the_package_base(
-    error_type: type[AgentConfigurationError],
-) -> None:
-    assert issubclass(error_type, AgentConfigurationError)
+@pytest.mark.xfail(
+    strict=True,
+    reason="AgentError/AgentRuntimeError are exported by T006",
+)
+def test_configuration_error_types_inherit_from_the_package_bases() -> None:
+    agent_error = getattr(package, "AgentError")
+    agent_runtime_error = getattr(package, "AgentRuntimeError")
+    for error_type in _SUBCLASSES:
+        assert issubclass(error_type, AgentConfigurationError)
+        assert issubclass(error_type, agent_error)
+        assert not issubclass(error_type, agent_runtime_error)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="AgentError/AgentRuntimeError are exported by T006",
+)
+def test_runtime_delegation_errors_are_not_configuration_errors() -> None:
+    agent_error = getattr(package, "AgentError")
+    agent_runtime_error = getattr(package, "AgentRuntimeError")
+    for error_type in _RUNTIME_SUBCLASSES:
+        assert issubclass(error_type, agent_runtime_error)
+        assert issubclass(error_type, agent_error)
+        assert not issubclass(error_type, AgentConfigurationError)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="AgentError is exported by T006",
+)
+def test_llm_call_error_stays_independent_from_agent_error() -> None:
+    agent_error = getattr(package, "AgentError")
+    assert not issubclass(LLMCallError, agent_error)
+
+
+def test_unsupported_sync_delegation_stays_a_configuration_error() -> None:
+    assert issubclass(UnsupportedSyncDelegationError, AgentConfigurationError)
 
 
 def test_error_message_does_not_include_the_cause_text() -> None:
