@@ -42,18 +42,22 @@ _RUNTIME_SUBCLASSES = [
 ]
 
 
-def test_configuration_error_types_inherit_from_the_package_bases() -> None:
-    for error_type in _SUBCLASSES:
-        assert issubclass(error_type, AgentConfigurationError)
-        assert issubclass(error_type, AgentError)
-        assert not issubclass(error_type, AgentRuntimeError)
+@pytest.mark.parametrize("error_type", _SUBCLASSES)
+def test_configuration_error_types_inherit_from_the_package_bases(
+    error_type: type[AgentConfigurationError],
+) -> None:
+    assert issubclass(error_type, AgentConfigurationError)
+    assert issubclass(error_type, AgentError)
+    assert not issubclass(error_type, AgentRuntimeError)
 
 
-def test_runtime_delegation_errors_are_not_configuration_errors() -> None:
-    for error_type in _RUNTIME_SUBCLASSES:
-        assert issubclass(error_type, AgentRuntimeError)
-        assert issubclass(error_type, AgentError)
-        assert not issubclass(error_type, AgentConfigurationError)
+@pytest.mark.parametrize("error_type", _RUNTIME_SUBCLASSES)
+def test_runtime_delegation_errors_are_not_configuration_errors(
+    error_type: type[AgentRuntimeError],
+) -> None:
+    assert issubclass(error_type, AgentRuntimeError)
+    assert issubclass(error_type, AgentError)
+    assert not issubclass(error_type, AgentConfigurationError)
 
 
 def test_llm_call_error_stays_independent_from_agent_error() -> None:
