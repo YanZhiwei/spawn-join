@@ -7,7 +7,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 未批准
 - Depends on: [ADR-0010](0010-deepagents-product-boundary.md)
-- Related: [ADR-0014](0014-deepagents-p1-capabilities.md)、[ADR-0017](0017-mcp-product-integration.md)、[Spec](../../../specs/020-agent-deepagents-p2/spec.md)
+- Related: [ADR-0014](0014-deepagents-p1-capabilities.md)、[ADR-0017](0017-mcp-product-integration.md)；本实现的 Feature 规格和计划保存在本地忽略的 `specs/020-agent-deepagents-p2/`，不作为长期依赖。
 - Supersedes: 无
 - Superseded by: 无
 
