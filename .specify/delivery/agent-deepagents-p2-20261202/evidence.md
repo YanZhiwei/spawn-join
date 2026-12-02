@@ -2,6 +2,8 @@
 
 - **delivery_run**: agent-deepagents-p2-20261202
 - **lane**: feature
+- **evidence_path**: .specify/delivery/agent-deepagents-p2-20261202/evidence.md
+- **exploration_path**: .specify/delivery/agent-deepagents-p2-20261202/exploration.md
 - **status**: active (historical snapshot before PR outcome)
 - **base_revision**: 5a08419097cc338f5c24afff98ae7b4d9d417ca5
 - **reviewed_head**: 45d80f8e862995d880402d7c1f94e8f6f6abeb73
@@ -53,7 +55,7 @@
 - ADR-0020 `docs/decisions/agent/0020-deepagents-error-taxonomy.md` 状态为 **Proposed**，已加入 `docs/decisions/README.md` 索引。
 - Decision check pass；最终 Accepted 决定由维护者在 reviewed HEAD 上明确记录，本次未自行采纳。
 
-## 未执行或未覆盖
+## Limitations / 限制
 
 - 远端 CI 尚未执行；PR 创建后以 PR check run 为准。
 - 未运行真实外部 MCP 服务；MCP 生命周期由本地 fixture 和 wheel probe 覆盖。
