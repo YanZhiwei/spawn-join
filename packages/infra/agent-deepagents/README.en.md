@@ -761,8 +761,8 @@ Public exports are defined by `spawn_join_agent_deepagents.__all__`, mainly:
   `DiagnosticEventType`, `AssemblyReport`, `SubagentReport`, `DelegationReport`,
   `ResourceReport`, `ContextReport`, `ProfileReport`;
 - `RecoveryContext`;
-- stable error types (`AgentConfigurationError` and subclasses, including
-  `ContextConfigurationError`, `ProfileConfigurationError`, and `RubricConfigurationError`).
+- stable error types (`AgentError` root; `AgentConfigurationError` assembly/usage subclasses;
+  `AgentRuntimeError` runtime delegation subclasses; `LLMCallError` independent tree).
 
 The optional `spawn_join_agent_deepagents.mcp` namespace separately exports `McpTools`,
 `McpLoadReport`, `McpServerReport`, `McpConfigurationError`, `McpLoadError`, `McpCleanupError`, and `open_mcp_tools`.
@@ -779,8 +779,14 @@ Internal modules do not become public contracts merely because they are importab
 - MCP cleanup failures raise `McpCleanupError`; an existing primary error remains primary, with cleanup
   in its cause and the earlier load cause in the cleanup error's context. Raw SDK causes are for
   controlled diagnostics; tool execution keeps official error semantics.
-- `AgentConfigurationError` is the assembly-time configuration error base; models, subagents,
-  middleware, recovery, memory/skills, profiles, and delegation have stable subclasses.
+- `AgentError` is the common root for package configuration and runtime delegation errors;
+  `LLMCallError` remains a separate error tree.
+- `AgentConfigurationError` means assembly-time or usage input errors only; models, subagents,
+  middleware, recovery, memory/skills, profiles, and rubric have stable subclasses.
+  `UnsupportedSyncDelegationError` is also configuration/usage because it comes from an
+  incompatible host execution mode.
+- `AgentRuntimeError` means post-execution delegation state errors; queue-full and deadline
+  timeouts are no longer catchable as `AgentConfigurationError`.
 - Configuration errors are raised before `create_deep_agent`, never returning a half-configured
   graph; upstream assembly/registration exceptions preserve `__cause__`.
 - Rubric configuration errors (non-positive integer `max_iterations`, non-`BaseChatModel`,
@@ -788,10 +794,18 @@ Internal modules do not become public contracts merely because they are importab
 - Async subagents and profile registration fail before assembly unless their beta switch is set.
 - Unknown subagent forms, blank `graph_id`, duplicate keys, and reserved-middleware exclusions
   produce stable configuration errors instead of upstream `AttributeError` or silent ignores.
-- Delegation queue-full, deadline, parent cancellation, worker failure, and interrupt have
-  distinguishable semantics; worker exceptions are never converted to success.
+- Delegation queue-full and deadline raise `AgentRuntimeError` subclasses; parent cancellation
+  continues to propagate `asyncio.CancelledError`, and worker failures are never converted to success.
 - Diagnostic callback exceptions propagate and are never silently swallowed; async callbacks are
   awaited only during async execution.
+- Migration before 0.1.0: hosts that catch `AgentConfigurationError` for queue-full or deadline
+  must add `except AgentRuntimeError`. The package is `0.0.1.dev0` with no released consumers.
+
+| Failure | Catch |
+| --- | --- |
+| missing model binding, invalid subagent/middleware/profile/rubric config, sync delegation | `AgentConfigurationError` |
+| delegation queue full, queue/execution deadline | `AgentRuntimeError` |
+| model provider call failure | `LLMCallError` |
 
 ## Compatibility and limitations
 

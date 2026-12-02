@@ -1,4 +1,4 @@
-"""按配置加载 MCP 工具，由宿主上下文管理资源。"""
+"""Load MCP tools from configuration; the host context owns resources."""
 
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
@@ -29,10 +29,11 @@ __all__ = [
 async def open_mcp_tools(
     path: str | Path, *, environ: Mapping[str, str] | None = None
 ) -> AsyncGenerator[McpTools, None]:
-    """加载原生工具，并在宿主上下文内持有资源。
+    """Load native tools and own resources inside the host context.
 
-    使用前安装 ``mcp`` extra；工具调用和图执行须在上下文内完成。
-    命名工具集由宿主显式分配。
+    Install the ``mcp`` extra before use; tool calls and graph execution
+    must stay inside the context. Named toolsets are assigned explicitly
+    by the host.
     """
     try:
         from spawn_join_agent_deepagents.mcp._config import read_configuration

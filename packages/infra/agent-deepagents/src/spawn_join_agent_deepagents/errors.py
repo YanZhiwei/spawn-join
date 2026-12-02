@@ -13,7 +13,11 @@ from enum import StrEnum
 from langchain_core.exceptions import ContextOverflowError
 
 
-class AgentConfigurationError(Exception):
+class AgentError(Exception):
+    """Base class for errors owned by the DeepAgents product package."""
+
+
+class AgentConfigurationError(AgentError):
     """Base class for package configuration errors raised before execution."""
 
 
@@ -27,14 +31,6 @@ class SubagentConfigurationError(AgentConfigurationError):
 
 class MiddlewareConfigurationError(AgentConfigurationError):
     """A middleware scope or reserved name is invalid."""
-
-
-class DelegationQueueFullError(AgentConfigurationError):
-    """The bounded delegation queue has no capacity for another caller."""
-
-
-class DelegationTimeoutError(AgentConfigurationError):
-    """A delegated operation exceeded its configured deadline."""
 
 
 class UnsupportedSyncDelegationError(AgentConfigurationError):
@@ -55,6 +51,18 @@ class ProfileConfigurationError(AgentConfigurationError):
 
 class RubricConfigurationError(AgentConfigurationError):
     """A rubric grader configuration is invalid or used without its beta gate."""
+
+
+class AgentRuntimeError(AgentError):
+    """Base class for runtime delegation errors raised after execution starts."""
+
+
+class DelegationQueueFullError(AgentRuntimeError):
+    """The bounded delegation queue has no capacity for another caller."""
+
+
+class DelegationTimeoutError(AgentRuntimeError):
+    """A delegated operation exceeded its configured deadline."""
 
 
 class LLMErrorCode(StrEnum):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib.metadata import metadata, requires
+from pathlib import Path
 
 import pytest
 import spawn_join_agent_deepagents as package
@@ -10,9 +11,12 @@ import spawn_join_agent_deepagents.llm_errors as llm_errors
 import spawn_join_agent_deepagents.middleware as middleware
 from spawn_join_agent_deepagents import (
     AgentConfigurationError,
+    AgentError,
+    AgentRuntimeError,
     ContextConfigurationError,
     DelegationQueueFullError,
     DelegationTimeoutError,
+    LLMCallError,
     MiddlewareConfigurationError,
     ModelBindingError,
     ProfileConfigurationError,
@@ -26,21 +30,43 @@ _SUBCLASSES = [
     ModelBindingError,
     SubagentConfigurationError,
     MiddlewareConfigurationError,
-    DelegationQueueFullError,
-    DelegationTimeoutError,
     UnsupportedSyncDelegationError,
     RecoveryConfigurationError,
     ContextConfigurationError,
     ProfileConfigurationError,
     RubricConfigurationError,
 ]
+_RUNTIME_SUBCLASSES = [
+    DelegationQueueFullError,
+    DelegationTimeoutError,
+]
 
 
 @pytest.mark.parametrize("error_type", _SUBCLASSES)
-def test_error_types_inherit_from_the_package_base(
+def test_configuration_error_types_inherit_from_the_package_bases(
     error_type: type[AgentConfigurationError],
 ) -> None:
     assert issubclass(error_type, AgentConfigurationError)
+    assert issubclass(error_type, AgentError)
+    assert not issubclass(error_type, AgentRuntimeError)
+
+
+@pytest.mark.parametrize("error_type", _RUNTIME_SUBCLASSES)
+def test_runtime_delegation_errors_are_not_configuration_errors(
+    error_type: type[AgentRuntimeError],
+) -> None:
+    assert issubclass(error_type, AgentRuntimeError)
+    assert issubclass(error_type, AgentError)
+    assert not issubclass(error_type, AgentConfigurationError)
+
+
+def test_llm_call_error_stays_independent_from_agent_error() -> None:
+    assert not issubclass(LLMCallError, AgentError)
+
+
+def test_unsupported_sync_delegation_stays_a_configuration_error() -> None:
+    assert issubclass(UnsupportedSyncDelegationError, AgentConfigurationError)
+    assert not issubclass(UnsupportedSyncDelegationError, AgentRuntimeError)
 
 
 def test_error_message_does_not_include_the_cause_text() -> None:
@@ -58,6 +84,8 @@ def test_error_message_does_not_include_the_cause_text() -> None:
 
 _CURRENT_PUBLIC_NAMES = {
     "AgentConfigurationError",
+    "AgentError",
+    "AgentRuntimeError",
     "AssemblyReport",
     "AsyncDiagnosticCallback",
     "AsyncSubAgentDefinition",
@@ -141,6 +169,16 @@ def test_internal_modules_are_not_exported() -> None:
         "interrupts",
     ):
         assert name not in package.__all__
+
+
+def test_mcp_sources_do_not_suppress_private_usage() -> None:
+    mcp_dir = Path(package.__file__).parent / "mcp"
+    offenders = [
+        path.name
+        for path in mcp_dir.glob("*.py")
+        if "reportPrivateUsage" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
 
 
 def test_legacy_import_entries_resolve_to_canonical_objects() -> None:

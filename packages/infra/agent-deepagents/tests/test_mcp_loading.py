@@ -1,8 +1,12 @@
 """无需真实服务的 MCP 公开快照契约测试。"""
 
+import asyncio
 from collections.abc import MutableMapping
+from contextlib import AsyncExitStack
 from dataclasses import FrozenInstanceError, fields
-from typing import cast
+from importlib import import_module
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from langchain_core.tools import BaseTool, tool
@@ -87,3 +91,24 @@ def test_reports_preserve_empty_success_disabled_and_unattempted_states() -> Non
         "not_attempted",
     )
     assert all(item.error_code is None and item.error_stage is None for item in servers)
+
+
+def test_internal_mcp_invariants_fail_explicitly() -> None:
+    session = import_module("spawn_join_agent_deepagents.mcp._session")
+    session_members = vars(session)
+    initialize = session_members["_initialize"]
+    load_error = session_members["_load_error"]
+    failure_type = session_members["_Failure"]
+
+    adapter = cast(Any, SimpleNamespace(client=object()))
+    with pytest.raises(RuntimeError, match="unexpected client group type"):
+        asyncio.run(
+            initialize("local", True, adapter, AsyncExitStack(), startup_timeout=1.0)
+        )
+
+    failure = failure_type(
+        McpServerReport("local", True, "failed", 0), RuntimeError("synthetic cause")
+    )
+    report = McpLoadReport("degraded", (failure.report,), 0)
+    with pytest.raises(RuntimeError, match="metadata is incomplete"):
+        load_error(failure, report)
