@@ -86,10 +86,19 @@ LLMCallError(Exception)                 # 独立错误树
 
 ## Verification and implementation status
 
-实现位于 `packages/infra/agent-deepagents`；Spec 和 Plan 位于 `specs/020-agent-deepagents-p2/`。验证将覆盖：
-公共 API 继承/导出测试、队列满/超时分类、取消/中断传播、MCP 配置/选择/生命周期回归、
-包级质量门和 Pyright strict。实际命令、结果和残余风险记录在本次 Delivery evidence，不在本 ADR 复制。
-当前状态为 Proposed；实现和审查完成后由维护者决定是否 Accepted。
+实现位于 `packages/infra/agent-deepagents`；Feature 规格和计划保存在本地忽略的
+`specs/020-agent-deepagents-p2/`，不作为长期依赖。
+
+截至 2026-12-03 的实际验证：
+- `tests/test_public_api.py` 与 `tests/test_execution.py`：27 passed，覆盖 `AgentError`/
+  `AgentRuntimeError` 导出、配置/运行期分类、`LLMCallError` 独立性和迁移文档。
+- MCP 配置/选择/生命周期/加载测试：87 passed；`test_mcp_loading.py` 的内部不变量在正常和
+  `python -O` 下均通过。
+- MCP 源码文档统一为英文，静态检查确认不存在 `reportPrivateUsage` 抑制。
+- 包级质量门（Pyright strict、pytest、wheel/sdist、隔离安装和 MCP extra probe）由 T016 执行；
+  本 ADR 不把尚未执行的检查写成通过。
+
+当前状态仍为 Proposed；实现和审查完成后由维护者决定是否 Accepted。
 
 ## Revision history
 
