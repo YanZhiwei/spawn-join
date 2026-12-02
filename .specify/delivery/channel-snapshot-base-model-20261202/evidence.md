@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: channel-snapshot-base-model-20261202
+- **lane**: bugfix
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 117
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/117
+- **reviewed_head**: c91ed46d0b2db36745af8c619c564c153b9d6772
+- **original_pr_head**: 8634c7b9540599bc3510291f7be08b8dd8071e98
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 5a08419097cc338f5c24afff98ae7b4d9d417ca5
+- **merged_revision**: cd36b1344ce50df8e4cde740dbc9c59c5b8e8c70
+- **effective_head**: cd36b1344ce50df8e4cde740dbc9c59c5b8e8c70
+- **merged_at**: 2026-12-02T16:41:07Z
+- **observed_at**: 2026-12-02T16:42:28.0000000+00:00
+- **outcome_recorded_at**: 2026-12-02T16:42:28.0000000+00:00
+- **verification_file**: .specify/delivery/channel-snapshot-base-model-20261202/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # 渠道快照模型引用冲突修复证据
 
 ## 发布前验证快照
@@ -40,3 +68,16 @@
 ## 发布前验证限制
 
 本次行为发生在读取本地目录摘要时，验证使用合成 YAML/JSON，未调用外部模型服务。构建期间 uv 提示根目录无 project 表，部分 Windows 硬链接回退为复制，所有检查正常完成。既有双语包说明已描述不匹配时抛错，ADR-0006、0008 均为 Accepted，ADR-0009 为 Proposed，本次无需调整 ADR。
+
+## 发布与远端验证记录
+
+- **published_head**: 8634c7b9540599bc3510291f7be08b8dd8071e98
+- **reviewed_diff_archive**: runtime/published-8634c7b.diff
+- **reviewed_diff_archive_sha256**: 13f6717ecb720656d68db6b8de623aa50faeb14c7defcec63efcf309042d02fd
+- **reviewed_diff_archive_base**: 5a08419097cc338f5c24afff98ae7b4d9d417ca5
+- **reviewed_diff_archive_head**: 8634c7b9540599bc3510291f7be08b8dd8071e98
+- **reviewed_diff_archive_reviewed_head**: c91ed46d0b2db36745af8c619c564c153b9d6772
+
+审查通过后，发布分支添加本文件，并补上 PR 门禁识别的验证限制标题。原生 `verify-publication` 确认审查提交到发布提交之间只有该证据文件变化。使用 GitHub 的实际 PR 正文、基线和发布提交运行 `scripts/check-pr-evidence.ps1`，退出码为 0。
+
+GitHub Actions 事件延迟期间，手动触发的 Quality 工作流在该发布提交上完成了 29 项检查。随后 GitHub 为同一提交执行了两轮 PR 事件工作流，每轮 29 项均通过，包含 PR 专属证据检查与 `Quality Gate`。分支保护状态为 `CLEAN` 后执行 squash 合并，发布提交与合并提交的完整 Git 树相同。[手动运行](https://github.com/YanZhiwei/spawn-join/actions/runs/46925375533) · [第一次 PR 运行](https://github.com/YanZhiwei/spawn-join/actions/runs/46926529124) · [第二次 PR 运行](https://github.com/YanZhiwei/spawn-join/actions/runs/46927183017) · [修复 PR #117](https://github.com/YanZhiwei/spawn-join/pull/117)
