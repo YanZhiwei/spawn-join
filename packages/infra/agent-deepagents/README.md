@@ -718,8 +718,8 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/hitl
   `DiagnosticEventType`、`AssemblyReport`、`SubagentReport`、`DelegationReport`、
   `ResourceReport`、`ContextReport`、`ProfileReport`；
 - `RecoveryContext`；
-- 稳定错误类型（`AgentConfigurationError` 及其子类，包括 `ContextConfigurationError`、
-  `ProfileConfigurationError`、`RubricConfigurationError`）。
+- 稳定错误类型（`AgentError` 根；`AgentConfigurationError` 装配/用法子类；
+  `AgentRuntimeError` 运行期委派子类；`LLMCallError` 独立错误树）。
 
 可选命名空间 `spawn_join_agent_deepagents.mcp` 单独导出 `McpTools`、`McpLoadReport`、
 `McpServerReport`、`McpConfigurationError`、`McpLoadError`、`McpCleanupError` 和 `open_mcp_tools`。
@@ -733,17 +733,29 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/hitl
   可选服务失败先清理再返回 `degraded`，通过 `failures` 和逐服务报告说明。取消直接传播。
 - MCP 清理失败抛出 `McpCleanupError`；已有主异常时保留主异常，清理错误在其 cause，
   清理错误的 context 保留原加载原因。原始 SDK 原因只供受控诊断；执行期错误保留官方语义。
-- `AgentConfigurationError` 是装配期配置错误基类；模型、子代理、Middleware、恢复、Memory/
-  Skills 和 Profile 各有稳定子类，便于调用方区分失败类别。
-- 配置错误在 `create_deep_agent` 前抛出，不会返回半配置图；上游装配/注册异常保留 `__cause__`。
+- `AgentError` 是包内配置错误与运行期委派错误的共同根；`LLMCallError` 保持独立错误树。
+- `AgentConfigurationError` 只表示装配期或用法输入错误；模型、子代理、Middleware、恢复、
+  Memory/Skills、Profile 和 rubric 各有稳定子类，便于调用方区分失败类别。
+  `UnsupportedSyncDelegationError` 属于配置/用法分支，因为它源于宿主执行方式不兼容。
+- `AgentRuntimeError` 表示图运行后的委派状态错误；队列满和 deadline 超时不再可被
+  `AgentConfigurationError` 捕获。
+- 装配/用法错误在 `create_deep_agent` 前抛出，不会返回半配置图；上游装配/注册异常保留 `__cause__`。
 - rubric 配置错误（非正整数 `max_iterations`、非 `BaseChatModel`、缺少 beta gate、同时配置
   原生与包内 rubric）抛出 `RubricConfigurationError`。
 - async 子代理和 profile 注册未显式开启 beta 开关时，在装配前失败。
 - 未知子代理形态、空白 `graph_id`、重复 key 或 profile 排除保留 Middleware 名都会得到
   稳定配置错误，而不是上游 `AttributeError` 或静默忽略。
-- 委派队列满、deadline、父级取消、worker 失败和中断具有可区分语义；worker 原始异常
-  不会被转换为成功结果。
+- 委派队列满和 deadline 抛出 `AgentRuntimeError` 子类；父级取消继续传播
+  `asyncio.CancelledError`，worker 原始异常不会被转换为成功结果。
 - 诊断回调异常会传播，不会被静默吞掉；异步回调只在异步执行中 await。
+- 迁移（0.1.0 前）：旧代码若用 `except AgentConfigurationError` 捕获队列满或超时，需要增加
+  `except AgentRuntimeError`。包当前为 `0.0.1.dev0`，没有既有发布消费者。
+
+| 失败 | 捕获 |
+| --- | --- |
+| 缺少模型绑定、子代理/Middleware 配置无效、profile/rubric 配置无效、同步委派 | `AgentConfigurationError` |
+| 委派队列满、委派排队/执行 deadline | `AgentRuntimeError` |
+| 模型 Provider 调用失败 | `LLMCallError` |
 
 ## 兼容性与限制
 
