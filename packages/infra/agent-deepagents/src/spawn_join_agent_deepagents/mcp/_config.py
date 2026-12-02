@@ -1,4 +1,4 @@
-"""校验本地 MCP 配置与静态策略，不创建外部资源。"""
+"""Validate local MCP configuration and static policy without external resources."""
 
 from __future__ import annotations
 
@@ -171,7 +171,7 @@ def _server(
             parsed = urlsplit(url)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                 raise ValueError("unsupported HTTP URL")
-            _ = parsed.port  # 在建立连接前校验端口格式和范围。
+            _ = parsed.port  # Validate port syntax and range before connecting.
             transport = (
                 _READER.as_str(server["transport"], "mcpServers.transport")
                 if "transport" in server
@@ -184,7 +184,8 @@ def _server(
         server["headers"] = _expanded_mapping(
             server.get("headers", {}), "mcpServers.headers", environ
         )
-    # 官方配置模型仅接受整数毫秒；另存超时值以保留 Client 的小数秒精度。
+    # The official config model accepts integer milliseconds only; keep the
+    # timeout separately to preserve Client's fractional-second precision.
     return server, timeout
 
 
@@ -267,7 +268,7 @@ def _read(path: Path, environ: Mapping[str, str]) -> Configuration:
 async def read_configuration(
     path: str | Path, *, environ: Mapping[str, str] | None = None
 ) -> Configuration:
-    """在线程中校验配置文件，不启动客户端或进程。"""
+    """Validate the configuration file in a worker thread without starting clients or processes."""
     snapshot = _READER.as_string_mapping(
         os.environ if environ is None else environ, "MCP environment"
     )

@@ -1,4 +1,4 @@
-"""按服务顺序装配官方 MCP 客户端并管理资源。"""
+"""Assemble official MCP clients in service order and manage resources."""
 
 from __future__ import annotations
 
@@ -46,8 +46,9 @@ def create_adapter(
     from fastmcp.client.group import ClientGroup
     from langchain.mcp import MCPAdapter
 
-    # 显式创建 Client，保留小数毫秒和零值禁用超时的语义。
-    # 部分受支持版本的 Group.from_config 不传递 timeout。
+    # Create the Client explicitly to preserve fractional milliseconds and the
+    # zero-value no-timeout semantics. Some supported versions of
+    # Group.from_config do not pass timeout.
     timeout = None if timeout_ms is None else timeout_ms / 1000
     client = Client(server.to_transport(), timeout=timeout)
     return MCPAdapter(ClientGroup({name: client}))
@@ -109,14 +110,16 @@ async def _close_failed(member: AsyncExitStack, cause: BaseException) -> None:
     try:
         await member.aclose()
     except Exception as cleanup:
-        # 原始 SDK 异常仅通过原因链供受控诊断。
+        # The original SDK exception is exposed only through the cause chain for
+        # controlled diagnostics.
         cleanup.__context__ = cause
         raise McpCleanupError("MCP service cleanup failed") from cleanup
 
 
 @asynccontextmanager
 async def _owned_stack() -> AsyncGenerator[AsyncExitStack, None]:
-    """释放所有自有资源，保留主异常身份与原因链。"""
+    """Release all owned resources while preserving the primary exception identity
+    and cause chain."""
     resources = AsyncExitStack()
     primary: BaseException | None = None
     try:
@@ -130,7 +133,8 @@ async def _owned_stack() -> AsyncGenerator[AsyncExitStack, None]:
         cleanup.__cause__ = cause
         if primary is None:
             raise cleanup from cause
-        # 保留加载与清理异常，避免覆盖 SDK 的多重清理异常链。
+        # Preserve load and cleanup failures without overwriting the SDK's
+        # multi-error cleanup chain.
         cleanup.__context__ = primary.__cause__
         primary.__cause__ = cleanup
     if primary is not None:
@@ -139,7 +143,7 @@ async def _owned_stack() -> AsyncGenerator[AsyncExitStack, None]:
 
 @asynccontextmanager
 async def open_catalog(configuration: Configuration) -> AsyncGenerator[_Catalog, None]:
-    """持有适配器上下文，提供保留原始身份的原生工具。"""
+    """Hold adapter contexts and provide native tools with original identities."""
     tools: dict[tuple[str, str], BaseTool] = {}
     failures: dict[str, _Failure] = {}
     reports = [
@@ -168,7 +172,7 @@ async def open_catalog(configuration: Configuration) -> AsyncGenerator[_Catalog,
                     await _close_failed(member, initialized.cause)
                     failures[name] = initialized
                     continue
-                # 仅移交初始化完成的资源；适配器负责其内部克隆。
+                # Transfer only initialized resources; the adapter owns its clones.
                 resources.push_async_exit(member.pop_all())
                 tools.update(
                     ((name, original), tool) for original, tool in initialized.items()

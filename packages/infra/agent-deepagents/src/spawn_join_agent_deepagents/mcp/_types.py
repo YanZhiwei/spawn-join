@@ -1,4 +1,4 @@
-"""原生工具及启动结果的安全只读快照。"""
+"""Safe read-only snapshots of native tools and startup results."""
 
 from __future__ import annotations
 
@@ -15,19 +15,20 @@ _ErrorCode = Literal["timeout", "upstream_error"]
 
 
 class McpConfigurationError(AgentConfigurationError):
-    """MCP 配置或选择无效，错误仅包含安全字段信息。"""
+    """MCP configuration or selection is invalid; the error contains only safe fields."""
 
 
 class McpCleanupError(AgentConfigurationError):
-    """自有资源清理失败，原始异常保留在原因链中。
+    """Owned-resource cleanup failed; the original exception remains in the cause chain.
 
-    存在主异常时，将本异常接入其原因链，并用 context 保留原原因。
+    When a primary error exists, this error is attached to its cause chain and
+    the original cause is preserved as context.
     """
 
 
 @dataclass(frozen=True, slots=True)
 class McpServerReport:
-    """单个服务的安全启动结果；零工具也可表示成功。"""
+    """Safe startup result for one service; zero tools can still mean success."""
 
     name: str
     required: bool
@@ -39,7 +40,7 @@ class McpServerReport:
 
 @dataclass(frozen=True, slots=True)
 class McpLoadReport:
-    """按配置顺序记录启动结果；ready 允许零工具，不表示持续健康。"""
+    """Startup results in configuration order; ready allows zero tools and does not imply continuous health."""
 
     status: Literal["ready", "degraded"]
     servers: tuple[McpServerReport, ...]
@@ -50,7 +51,7 @@ class McpLoadReport:
 
 
 class McpLoadError(AgentConfigurationError):
-    """安全的服务失败信息，附只读报告并单独保留原始原因。"""
+    """Safe service failure information with a read-only report and a separately preserved original cause."""
 
     def __init__(
         self,
@@ -68,7 +69,7 @@ class McpLoadError(AgentConfigurationError):
 
 @dataclass(frozen=True, slots=True)
 class McpTools:
-    """工具集合外层只读；原生工具可变且仅在上下文内有效。"""
+    """Outer tool collections are read-only; native tools are mutable and valid only inside the context."""
 
     tools: tuple[BaseTool, ...] = field(repr=False)
     toolsets: Mapping[str, tuple[BaseTool, ...]] = field(repr=False)
@@ -89,7 +90,7 @@ class McpTools:
         object.__setattr__(self, "failures", MappingProxyType(dict(self.failures)))
 
     def tools_for(self, name: str) -> tuple[BaseTool, ...]:
-        """返回已有工具集，不建立连接、刷新工具或调用模型。"""
+        """Return an existing toolset without connecting, refreshing tools, or invoking a model."""
         try:
             return self.toolsets[name]
         except KeyError:

@@ -1,4 +1,4 @@
-"""基于启动快照选择原生工具，不产生外部副作用。"""
+"""Select native tools from a startup snapshot without external side effects."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def select_tools(
     report: McpLoadReport,
     failures: Mapping[str, McpLoadError],
 ) -> McpTools:
-    """按原始服务和工具身份选择，不调用工具或分配宿主角色。"""
+    """Select by original service and tool identity without invoking tools or assigning host roles."""
     positions = {
         name: index for index, name in enumerate(configuration.official.mcpServers)
     }
