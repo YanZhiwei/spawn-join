@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: agent-deepagents-p2-20261202
+- **lane**: feature
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 119
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/119
+- **reviewed_head**: 45d80f8e862995d880402d7c1f94e8f6f6abeb73
+- **original_pr_head**: 4ce1bea4220d6905955287a3df10718c655d36fd
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: a8d603d0aa43e032aace48716f6928abdfd3dd09
+- **merged_revision**: bd83e191422822188549ec240e9e030e6f93d060
+- **effective_head**: bd83e191422822188549ec240e9e030e6f93d060
+- **merged_at**: 2026-12-02T18:05:41Z
+- **observed_at**: 2026-12-02T18:07:25.259300Z
+- **outcome_recorded_at**: 2026-12-02T18:07:25.259300Z
+- **verification_file**: .specify/delivery/agent-deepagents-p2-20261202/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # Agent DeepAgents P2 交付验证证据
 
 - **delivery_run**: agent-deepagents-p2-20261202
@@ -7,12 +35,18 @@
 - **status**: active (historical snapshot before PR outcome)
 - **base_revision**: 5a08419097cc338f5c24afff98ae7b4d9d417ca5
 - **reviewed_head**: 45d80f8e862995d880402d7c1f94e8f6f6abeb73
-- **original_pr_head**: pending
+- **original_pr_head**: 4ce1bea4220d6905955287a3df10718c655d36fd
 - **content_fingerprint**: sha256:ecfee3825356b17dfcd819101316f64a9ad50b657a742ffc7877e65c08b6afdb（方法：`P2-outgoing-v1`，对 base..reviewed_head 的 17 个变更路径逐文件 SHA-256 排序汇总）
 - **requirements_fingerprint**: sha256:d9ef6bcd7e4c3eb226dcf7f0262c61945c9c9ce094aefb935d12d18f001205d1（方法：`P2-requirements-v1`，覆盖 Spec、Tasks、AGENTS、Constitution、错误契约）
 - **method_identity**: builtin reviewer contract `.specify/extensions/review/templates/reviewer.md`；最终 outgoing-diff Review 由独立 fresh-context reviewer 执行
-- **repository_checks**: 本地全量包质量门和 quickstart 见下表；远端 CI 在 PR 创建后执行
-- **pull_request**: pending
+- **repository_checks**: 本地全量包质量门和 quickstart 见下表；远端 `Quality` workflow run 46935261834 在 PR head `4ce1bea` 上全部通过（Governance、package matrix、Quality Gate）
+- **pull_request**: https://github.com/YanZhiwei/spawn-join/pull/119
+- **published_head**: 4ce1bea4220d6905955287a3df10718c655d36fd
+- **reviewed_diff_archive**: .specify/delivery/agent-deepagents-p2-20261202/runtime/published-head.diff
+- **reviewed_diff_archive_sha256**: b7845026bb0591ea8fbeacbfa01d83d1a808d77b35ad2ea874a257604959ec7b
+- **reviewed_diff_archive_base**: a8d603d0aa43e032aace48716f6928abdfd3dd09
+- **reviewed_diff_archive_head**: 4ce1bea4220d6905955287a3df10718c655d36fd
+- **reviewed_diff_archive_reviewed_head**: 45d80f8e862995d880402d7c1f94e8f6f6abeb73
 
 ## 历史证据快照
 
@@ -57,7 +91,7 @@
 
 ## Limitations / 限制
 
-- 远端 CI 尚未执行；PR 创建后以 PR check run 为准。
+- 远端 PR 事件未排队 check；同一 `Quality` workflow 通过 `workflow_dispatch` 在 PR head `4ce1bea` 上运行成功（run 46935261834），并以该真实成功的 `Quality Gate` 结果满足 required check。
 - 未运行真实外部 MCP 服务；MCP 生命周期由本地 fixture 和 wheel probe 覆盖。
 - 未验证 personal-agent 应用层调用；本次只改变包公共错误层级和内部 MCP 边界。
 - ADR-0020 仍为 Proposed；接受状态不在本证据中冒充。
