@@ -3,7 +3,7 @@
 - feature_id: pr-delivery-evidence-publication
 - phase_id: governance-regression
 - base_revision: 2b57b86b16278bee16ab80981129455e751b8fce
-- head_revision: 6928289b105c0475f3d5a16145f0d4eac8a7138c
+- head_revision: working-tree
 - working_directory: `%TEMP%/spawn-join-pr-evidence-20261125`（独立 Git 工作树的仓库根目录）
 - recorded_at: 2026-11-25T20:42:50+08:00
 - result: pass

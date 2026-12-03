@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: delivery:commands/speckit.delivery.hook-bind-assessment.md
-  version: 0.7.0
+  version: 0.7.2
 ---
 
 # Delivery Hook: after_bug_assess
