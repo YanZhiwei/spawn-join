@@ -3,7 +3,7 @@
 - feature_id: engineering-governance-integration
 - phase_id: publication-verification
 - base_revision: 5e223ab835f8880d9c79f5a5f5f8b0aae792e9f6
-- head_revision: 11380328efd1f63f1569c8c3281dc5c0156c346f
+- head_revision: working-tree
 - working_directory: `%TEMP%/sj-governance-20261125`（Windows 独立 Git 工作树）
 - recorded_at: 2026-11-25T21:03:11+08:00
 - result: pass
