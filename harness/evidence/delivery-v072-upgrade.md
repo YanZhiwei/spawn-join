@@ -3,17 +3,18 @@
 - feature_id: delivery-v072-upgrade
 - phase_id: delivery-v072-upgrade
 - base_revision: 8345687099713c8e279ccbc7880ae00f4fbd0c3c
-- head_revision: bd88a9babfc05521426b80316e88b6b2b4a1958d
+- head_revision: af852b7c64a0446c28968794a4961527470adac1
 - reviewed_head: bd88a9babfc05521426b80316e88b6b2b4a1958d
-- original_pr_head: pending (pre-publication)
+- original_pr_head: 4a7e2bfa5e4abed285fdd0d13e588ba1784d8da7
+- pull_request: 121
 - working_directory: `D:\Repos\Github\spawn-join`
 - recorded_at: 2026-12-03
 - result: pass
 
 本次从项目已有的 Bundle v0.7.0 升级到 v0.7.2，并恢复 Codex 与 OpenCode
 双宿主入口。这是安装/升级运维动作，不是 Delivery 运行；持久证据归入 Harness。
-本次变更已在最新 `origin/main` 上完成本地验证；PR、CI 和合并结果将在外部发布后追加。
-没有删除已有的本地 Delivery 运行记录。
+本次变更已在最新 `origin/main` 上完成本地验证，并通过 PR #121 的 CI 后以
+squash 方式合并。没有删除已有的本地 Delivery 运行记录。
 
 ## 发布来源
 
@@ -107,7 +108,7 @@ Ralph 只提交任务获准路径、切片回执校验、Doctor 定位已安装 
 | `Get-FileHash -Algorithm SHA256` | 0 | 10 个 v0.7.2 Release ZIP 全部匹配。 |
 | `git diff --check origin/main...HEAD` | 0 | 通过。 |
 | `pwsh -NoProfile -File scripts/quality.ps1 -Check docs` | 0 | 在干净 worktree 中通过；224 个共享 Markdown 文件、1064 个本地链接已检查。 |
-| `pwsh -NoProfile -File scripts/quality.ps1 -Check governance` | 0 | 在干净 worktree 和临时 `UV_CACHE_DIR` 中通过；保留 3 条既有历史证据 freshness warning。 |
+| `pwsh -NoProfile -File scripts/quality.ps1 -Check governance` | 0 | 在干净 worktree 和临时 `UV_CACHE_DIR` 中通过；保留 1 条既有历史证据 freshness warning。 |
 | `pwsh -NoProfile -File scripts/quality.ps1 -Check static` | 0 | 在隔离 uv 缓存环境中通过。 |
 | `pwsh -NoProfile -File scripts/test-pr-evidence.ps1` | 0 | 45 个 PR 证据与 Close 场景通过。 |
 
@@ -115,6 +116,21 @@ Ralph 只提交任务获准路径、切片回执校验、Doctor 定位已安装 
 
 本次验证覆盖 Release 资产、Bundle 安装、Catalog、两套宿主入口、项目配置保留、
 干净 worktree 质量门禁和 PR 证据回归；没有运行真实模型 Workflow、Ralph 任务提交
-或业务包质量矩阵。治理检查的 3 条 freshness warning 来自其他历史 Harness 证据，
+或业务包质量矩阵。最终治理检查保留 1 条来自 `delivery-v022-upgrade.md` 的历史
+freshness warning，
 不属于本次升级差异。用户级 CLI 与 uv 隔离目录的修复已在本机独立验证；本记录不
 修改既有本地 Delivery 运行记录。
+
+## PR / CI / 合并观察
+
+- `pull_request`: `https://github.com/YanZhiwei/spawn-join/pull/121`
+- `original_pr_head`: `4a7e2bfa5e4abed285fdd0d13e588ba1784d8da7`
+- CI run: `47133428383`；29 项检查全部成功，最终 `Quality Gate` 和
+  `Governance and gate regression` 均通过。
+- 合并方式：按项目 `merge_policy.final: squash` 执行；`merged_at`：
+  `2026-12-03T15:05:47Z`。
+- `merged_revision`: `af852b7c64a0446c28968794a4961527470adac1`
+- 合并后 `main` 与 `origin/main` 均为 `af852b7c64a0446c28968794a4961527470adac1`；
+  远端源分支已删除。
+- CI 早期失败仅涉及证据字段兼容性和 squash 后历史记录指针；修复均限制在
+  Harness 元数据，未改变业务代码，最终 required checks 全部通过。
