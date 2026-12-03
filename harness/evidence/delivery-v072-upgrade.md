@@ -3,8 +3,8 @@
 - feature_id: delivery-v072-upgrade
 - phase_id: delivery-v072-upgrade
 - base_revision: 8345687099713c8e279ccbc7880ae00f4fbd0c3c
-- head_revision: 67d13b85d9417db46b3081867e4a49bb386ac471
-- reviewed_head: 67d13b85d9417db46b3081867e4a49bb386ac471
+- head_revision: bd88a9babfc05521426b80316e88b6b2b4a1958d
+- reviewed_head: bd88a9babfc05521426b80316e88b6b2b4a1958d
 - original_pr_head: pending (pre-publication)
 - working_directory: `D:\Repos\Github\spawn-join`
 - recorded_at: 2026-12-03
