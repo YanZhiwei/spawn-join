@@ -2,11 +2,11 @@
 
 ## 当前入口与归属
 
-- 当前 CLI：Specify 1.4.5（本次现场核对；Bundle 最低要求 1.2.3）；默认集成 OpenCode，
-  Codex 核心与 Delivery Skills 均已安装。Bug 扩展按 Bundle pin 为 1.0.1，CLI 1.4.5 实际安装 1.0.2。
+- 当前 CLI：Specify 1.4.7（本次现场核对；Bundle 最低要求 1.2.3）；默认集成 OpenCode，
+  Codex 核心与 Delivery Skills 均已安装。Bug 扩展按 Bundle pin 为 1.0.1，CLI 1.4.7 实际安装 1.0.2。
 - OpenCode 使用 `/sd` 快捷入口，完整原生命令 `/speckit.delivery.route`、`/speckit.delivery.doctor` 继续可用。
 - 原生命令由 CLI 安装到 `.opencode/commands/`；不要使用本机旧的连字符包装命令或 `$sd` 判断项目状态。
-- 当前 Bundle v0.7.0 已通过 Delivery manifest 注册 `sd` 别名；`.opencode/commands/sd.md`
+- 当前 Bundle v0.7.2 已通过 Delivery manifest 注册 `sd` 别名；`.opencode/commands/sd.md`
   由安装器从 `speckit.delivery.route` 生成，与 `/speckit.delivery.route` 使用同一套路由契约。
   `/sd` 现在由 Bundle 管理，并包含 v0.4.x 起的 runtime/status/resume/checkpoint 控制面、
   v0.5.0 的扩展 Hook 适配，以及 v0.6.0 的只读 stage-review、审批来源与仓库 CI 证据要求；
@@ -54,11 +54,11 @@ python .specify/extensions/delivery/scripts/delivery_runtime.py verify-publicati
 
 | 组件 | 来源/版本 |
 |---|---|
-| Delivery、Decision、Ralph、Review、Simplify、Evidence、Quality、Docs Sync、Diagram | `speckit-delivery` Bundle v0.7.0 |
-| Bug | Bundle pin `1.0.1`；Specify CLI 1.4.5 实际安装随包补丁 `1.0.2`，Bundle 记录同时保留两者 |
-| Feature / Bugfix / Lightweight Workflow | `speckit-delivery` Bundle v0.7.0 |
+| Delivery、Decision、Ralph、Review、Simplify、Evidence、Quality、Docs Sync、Diagram | `speckit-delivery` Bundle v0.7.2 |
+| Bug | Bundle pin `1.0.1`；Specify CLI 1.4.7 实际安装随包补丁 `1.0.2`，Bundle 记录同时保留两者 |
+| Feature / Bugfix / Lightweight Workflow | `speckit-delivery` Bundle v0.7.2 |
 
-当前项目使用 **Bundle v0.7.0**，Bundle 记录拥有 10 个扩展和 3 个 Workflow，共 13 个组件。
+当前项目使用 **Bundle v0.7.2**，Bundle 记录拥有 10 个扩展和 3 个 Workflow，共 13 个组件。
 v0.5.0 于 2026-11-26 安装，但该次变更随 `811f665` 一并提交且未同步本文档；其实际安装内容已由
 `bundle list`、组件 registry 和固定 Tag 逐文件核对，本次 v0.7.0 升级一并补齐记录。
 v0.1.0 的逐组件安装只作为历史 bootstrap；v0.1.1 修复了 Workflow Catalog 的 requirements
@@ -101,12 +101,15 @@ Hook，新增 8 个无参数 `speckit.delivery.hook-*` 适配命令和 `delivery
 后做只读阅读复核，新增 `action=stage-review`、`templates/language.md` 工件语言、审批回执的
 `source`/`decided_at`/用户原话来源，以及 `reviewed_head` 的仓库 CI 状态要求；Review 的
 非阻塞 follow-up 必须写明 durable owner、去向和接受人。v0.7.0 增加引导安装脚本
-`bootstrap-sd.ps1`/`.sh`，组件、Workflow、配置键和 runtime schema 不变。
+`bootstrap-sd.ps1`/`.sh`；v0.7.2 增加首次配置复核、非空项目 Core 初始化授权和非交互
+Workflow 启动器，并修复 Ralph 授权路径、切片回执、Doctor 模板定位与 Handoff UTF-8
+草稿校验。升级沿用项目已有配置，当前 `artifact_policy: ephemeral` 保持不变。
 
-发布说明见 [v0.7.0 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.7.0)。
+发布说明见 [v0.7.2 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.7.2)。
 安装取舍见 [ADR-0004](../decisions/engineering/0004-release-managed-delivery-installation.md)。
-本次升级命令与验证范围见 [v0.7.0 安装记录](../../harness/evidence/delivery-v070-upgrade.md)。
-上一版见 [v0.4.10 evidence](../../harness/evidence/delivery-v0410-upgrade.md)；v0.5.0 的安装内容
+本次升级命令与验证范围见 [v0.7.2 安装记录](../../harness/evidence/delivery-v072-upgrade.md)。
+上一版见 [v0.7.0 安装记录](../../harness/evidence/delivery-v070-upgrade.md)；
+更早见 [v0.4.10 evidence](../../harness/evidence/delivery-v0410-upgrade.md)；v0.5.0 的安装内容
 由本次核对补记，历史记录仍见 [v0.4.9 evidence](../../harness/evidence/delivery-v049-upgrade.md)，
 双宿主首次登记见 [v0.4.8 evidence](../../harness/evidence/delivery-v048-upgrade.md)；
 更早见 [v0.4.7 evidence](../../harness/evidence/delivery-v047-upgrade.md)；
@@ -143,8 +146,9 @@ specify integration use opencode
 v0.4.8 的发布变化主要补齐六宿主的 Windows/Linux 安装生命周期矩阵和 Cursor Workflow
 兼容性，并在 SpawnJoin 中补齐 Codex Delivery 注册。后续升级沿用这两套入口，
 通过原生 `integration use codex` / `use opencode` 刷新并恢复 OpenCode 默认集成。
-v0.5.0 至 v0.7.0 均未改变宿主入口契约；本次 v0.7.0 升级显式补回被 v0.5.0 未记录安装
-遗漏的 Codex 登记。安装探针通过不等于真实宿主模型交付或 Ralph 全流程通过。
+v0.5.0 至 v0.7.2 均未改变宿主入口契约；v0.7.0 升级显式补回被 v0.5.0 未记录安装
+遗漏的 Codex 登记，v0.7.2 升级再次刷新并保留两套入口。安装探针通过不等于真实宿主模型
+交付或 Ralph 全流程通过。
 
 ## 首次接入已有项目
 
@@ -157,11 +161,11 @@ specify version
 specify integration install opencode --script ps
 specify integration use opencode
 
-$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.7.0/catalogs'
+$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.7.2/catalogs'
 specify extension catalog add "$base/extensions.json" --name speckit-delivery --install-allowed
 specify workflow catalog add "$base/workflows.json" --name speckit-delivery
 specify bundle catalog add "$base/bundles.json" --id speckit-delivery --policy install-allowed
-specify bundle install speckit-delivery --version 0.7.0
+specify bundle install speckit-delivery --version 0.7.2
 ```
 
 Bundle 会安装 `bug`、九个 Delivery 扩展（含 Diagram）以及三条 Workflow。Catalog 的安装信任
@@ -170,7 +174,7 @@ Bundle 会安装 `bug`、九个 Delivery 扩展（含 Diagram）以及三条 Wor
 
 ### 从 v0.1.0 逐组件安装迁移
 
-先备份配置与核心定制，然后使用 `--keep-config` 移除旧组件，再安装 v0.7.0 Bundle：
+先备份配置与核心定制，然后使用 `--keep-config` 移除旧组件，再安装 v0.7.2 Bundle：
 
 ```powershell
 foreach ($extension in @('bug','decision','delivery','docs-sync','evidence','quality','ralph','review','simplify')) {
@@ -183,8 +187,8 @@ foreach ($workflow in @('feature-delivery','bugfix-delivery','lightweight-delive
 }
 ```
 
-随后删除旧 Catalog、加入 v0.7.0 Catalog，并执行上面的 `bundle install`。迁移后必须检查：
-`bundle list --json` 为 0.7.0、13 个组件；项目 `*-config.yml` 哈希不变；核心任务技能和
+随后删除旧 Catalog、加入 v0.7.2 Catalog，并执行上面的 `bundle install`。迁移后必须检查：
+`bundle list --json` 为 0.7.2、13 个组件；项目 `*-config.yml` 哈希不变；核心任务技能和
 `tasks-template.md` 不被覆盖；`auto_execute_hooks: false` 保持。
 
 ### 从已有 Bundle 升级
@@ -193,7 +197,7 @@ foreach ($workflow in @('feature-delivery','bugfix-delivery','lightweight-delive
 `specify workflow catalog list` 确认旧来源的索引，再更新三类 Catalog：
 
 ```powershell
-$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.7.0/catalogs'
+$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.7.2/catalogs'
 specify extension catalog remove speckit-delivery
 specify extension catalog add "$base/extensions.json" --name speckit-delivery --install-allowed
 specify workflow catalog remove 0
@@ -203,10 +207,10 @@ specify bundle catalog add "$base/bundles.json" --id speckit-delivery --policy i
 specify bundle update speckit-delivery
 ```
 
-升级后检查：`bundle list --json` 为 0.7.0、13 个组件；`*-config.yml` 哈希不变；
+升级后检查：`bundle list --json` 为 0.7.2、13 个组件；`*-config.yml` 哈希不变；
 `auto_execute_hooks: false`；OpenCode 为 47 个点号原生命令（37 个扩展 + 10 个核心），另有由
 manifest 生成的 `sd` alias，共 48 个命令文件。`bundle update` 会重新安装三条 Workflow，
-因此 v0.7.0 runtime、stage-review、审批来源、CI 证据要求、逐任务关闭 transport、Close
+因此 v0.7.2 runtime、stage-review、审批来源、CI 证据要求、逐任务关闭 transport、Close
 outcome 校验和 alias 随 Bundle 生效。不能只更新薄门面或单条命令。
 
 v0.1.4 → v0.4.9 的配置差异需要项目明确处理，而不是让安装器代填：v0.2.0 新增
@@ -229,10 +233,11 @@ group 规划；v0.4.3 新增 `delivery_runtime.py owner-result`，集中生成 n
 `readme_docs_root`，把项目 README 作为索引执行确定性结构守卫，本项目显式选择
 `project_readme: auto`。v0.4.6 不新增配置或审批层。v0.4.7 不新增配置字段、runtime 字段或
 审批层，只补充专项审计指导和既有 Explore/Diagnosis/Review/Simplify 的指导式契约；Bug 扩展
-仍按 Bundle pin `1.0.1` 安装，当前 CLI 1.4.5 随包 `1.0.2` 生效并由安装器记录实际版本。
-v0.5.0–v0.7.0 不新增必填配置键或 runtime schema：v0.5.0 的扩展 Hook 列表由安装器写入
+仍按 Bundle pin `1.0.1` 安装，当前 CLI 1.4.7 随包 `1.0.2` 生效并由安装器记录实际版本。
+v0.5.0–v0.7.2 不新增必填配置键或 runtime schema：v0.5.0 的扩展 Hook 列表由安装器写入
 `.specify/extensions.yml`，项目保留 `auto_execute_hooks: false`；v0.6.0 的工件语言由
-`templates/language.md` 与请求/项目约定解析，不需要配置字段；审批来源和仓库 CI 状态沿用
+`templates/language.md` 与请求/项目约定解析，不需要配置字段；v0.7.2 的新安装默认
+`ephemeral`，升级保留项目已有 `artifact_policy`；审批来源和仓库 CI 状态沿用
 既有 runtime 记录。项目默认启用 Slice 路径，设置 `pr_slicing: "auto"`：
 所有切片为 standalone 或 flagged 时按 stacked 顺序 squash 到 `main`；`stack_provider: manual`、
 `use_queue: false`，并因仓库 Ruleset 要求线性历史而把 `final` 设为 `squash`；integration
@@ -302,11 +307,10 @@ Specs 仍只在本地。安装不授权执行 Ralph、创建任务提交、push�
 ## 验证与升级
 
 运行环境要求见 [质量门前置条件](quality-gates.md#prerequisites)。各版本的环境、命令和
-退出码以对应 evidence 为准。v0.7.0 在临时副本和目标仓库均核对了组件版本、双宿主入口、
-86 个安装文件（83 个扩展文件 + 3 个 Workflow）及 637 个受版本控制的受保护文件；唯一有意
-变化的受保护文件是重注册 Codex 时刷新的 `.specify/integrations/codex.manifest.json`。
-发布资产校验、runtime/outcome/bootstrap 回归、项目文档及治理检查见
-[本次安装记录](../../harness/evidence/delivery-v070-upgrade.md)。
+退出码以对应 evidence 为准。v0.7.2 在目标仓库核对了组件版本、双宿主入口、发布资产、
+项目配置保留、项目文档及治理检查；上一版的 runtime/outcome/bootstrap 回归见
+[v0.7.0 安装记录](../../harness/evidence/delivery-v070-upgrade.md)，本次升级的完整范围见
+[v0.7.2 安装记录](../../harness/evidence/delivery-v072-upgrade.md)。
 
 ```powershell
 specify integration status
@@ -336,7 +340,8 @@ PR 模板、审查身份、验证缺口和本地 AI Review/Repair 历史；v0.4.
 的索引结构、目录一致性和验证缺口；v0.4.7 校验共享专项审计资源与 Simplify 命令资源，
 并在 Explore/Review/Simplify 契约中要求反证和不变量/消费者影响；v0.5.0 校验扩展 Hook
 注册与声明命令一致，并比较 Catalog Hook 数与 manifest；v0.6.0 校验工件语言契约、三道
-正式 Gate、Feature 阶段复核接线及审批来源；v0.7.0 的引导安装脚本不改变项目内 Doctor 契约。
+正式 Gate、Feature 阶段复核接线及审批来源；v0.7.0 的引导安装脚本和 v0.7.2 的非交互
+Workflow 启动器不改变项目内 Doctor 契约。
 Doctor 是 Agent Prompt，不是 PATH 可执行文件。安装器生成的命令由
 OpenCode 自动重载；旧技能的当前会话缓存不代表新入口缺失。
 当前项目保留 47 个点号原生命令（37 个扩展命令 + 10 个核心命令），另有 1 个由 Bundle
@@ -346,7 +351,7 @@ manifest 管理的 `/sd` alias；Codex 侧对应 48 个 `speckit-*` Skills，另
 升级后应确认生成的 Doctor 指向
 [Review 扩展模板](../../.specify/extensions/review/templates/reviewer.md)，而不是
 `.specify/extensions/delivery/templates/reviewer.md`。v0.1.3 曾把该共享模板误指向
-Delivery 扩展，产生错误的就绪阻塞；v0.1.4 已在上游修复，此后各版本（含 v0.7.0）保持该路径。安装包仍
+Delivery 扩展，产生错误的就绪阻塞；v0.1.4 已在上游修复，此后各版本（含 v0.7.2）保持该路径。安装包仍
 保持发布原样，不创建重复模板或手工篡改生成命令。若仍看到旧路径，说明安装未真正刷新到
 当前版本。
 
@@ -357,6 +362,6 @@ Delivery 扩展，产生错误的就绪阻塞；v0.1.4 已在上游修复，此�
 安装 registry、manifest、配置和生成命令保留以便项目级追溯。Vendor Prompt/README 的上游
 相对链接不属于项目文档链接门，保留原样，不伪称其经过本项目文档验证。
 
-本次实际验证及限制见 [v0.7.0 安装记录](../../harness/evidence/delivery-v070-upgrade.md)。
+本次实际验证及限制见 [v0.7.2 安装记录](../../harness/evidence/delivery-v072-upgrade.md)。
 参考外部治理的分析与采用状态见 [Delivery/Harness 对照评估](delivery-harness-reference-review.md)。
 角色导航、调查交接和经验回流已接入现有文档；不表示真实 SD/Ralph 或行为评估已完成。

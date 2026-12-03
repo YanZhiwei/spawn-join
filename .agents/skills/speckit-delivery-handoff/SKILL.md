@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: delivery:commands/speckit.delivery.handoff.md
-  version: 0.7.0
+  version: 0.7.2
 ---
 
 # Delivery Handoff
@@ -269,6 +269,15 @@ eligible for the separately authorized one-PR publication. Overwrite only the
 same mode/slice's prior body, and never clobber unrelated records. When no run is
 supplied, render the complete body inline and do not create or discover a Feature
 directory; use `PR_BODY_PATH: inline`.
+
+Write literal UTF-8 Markdown. On PowerShell, keep Markdown backticks and dollar
+signs out of expandable strings. Use a single-quoted here-string for fixed
+Markdown or a file writer with data passed separately from its template.
+Use LF or CRLF line endings. With a run ID, invoke the installed runtime
+`handoff-check --run <delivery_run> --file <exact-body-path>` after rendering
+and before reporting `HANDOFF_READY: ready`. A failed byte-level check returns
+to the native writer for a clean render. The runtime also validates the body
+when it records the Handoff observation.
 
 Handoff readiness is distinct from terminal Delivery. A successful render emits
 `HANDOFF_READY: ready`, but this command never writes a delivered/abandoned/

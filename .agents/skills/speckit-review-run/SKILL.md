@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: review:commands/speckit.review.run.md
-  version: 0.7.0
+  version: 0.7.2
 ---
 
 # Delivery Review

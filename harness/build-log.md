@@ -1296,3 +1296,11 @@ Codex/OpenCode 双宿主登记。10 个发布资产 SHA-256、83 个扩展文件
 Tag 一致；637 个受保护文件中 636 个逐字节保留，唯一有意变化的是重注册 Codex 时刷新的
 manifest。上游 46 项 runtime、11 项 outcome、5 项 bootstrap 回归和安装态 smoke 通过。
 安装过程、配置哈希、命令面与检查结果见[本次安装记录](evidence/delivery-v070-upgrade.md)。
+
+## 2026-12-03 — Spec Kit Delivery v0.7.2
+
+通过固定 Release 将 Bundle 从 v0.7.0 升至 v0.7.2，刷新三类 Catalog，并恢复
+Codex/OpenCode 双宿主登记。10 个发布资产的 SHA-256 均与 Release 元数据一致；
+Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode 有 48 个命令。
+8 份项目 `*-config.yml` 和 `auto_execute_hooks: false` 保留；已有本地 Delivery 记录未动。
+安装过程、配置哈希、宿主状态与限制见[本次安装记录](evidence/delivery-v072-upgrade.md)。
