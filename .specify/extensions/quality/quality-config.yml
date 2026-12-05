@@ -104,9 +104,11 @@ profiles:
     discovery_files: [scripts/quality.ps1, scripts/PSScriptAnalyzerSettings.psd1]
     commands:
       static: "pwsh -NoProfile -File scripts/quality.ps1 -Check static"
+      structure: "pwsh -NoProfile -File scripts/quality.ps1 -Check structure"
       quality_regression: "pwsh -NoProfile -File scripts/test-quality.ps1"
       governance_regression: "pwsh -NoProfile -File scripts/test-governance.ps1"
       static_regression: "pwsh -NoProfile -File scripts/test-static.ps1"
+      structure_regression: "pwsh -NoProfile -File scripts/test-structure.ps1"
   - id: governance-and-documentation
     # Keep the old translated filename for deletion-only migration coverage.
     match: ["README.md", "README.en.md", "README.zh-CN.md", "AGENTS.md", "LICENSE", ".github/pull_request_template.md", "docs/**", "harness/**", ".specify/**", ".gitignore"]

@@ -61,9 +61,11 @@ verification:
   governance: pwsh -NoProfile -File scripts/quality.ps1 -Check governance
   static: pwsh -NoProfile -File scripts/quality.ps1 -Check static
   docs: pwsh -NoProfile -File scripts/quality.ps1 -Check docs
+  structure: pwsh -NoProfile -File scripts/quality.ps1 -Check structure
   gate_regression: pwsh -NoProfile -File scripts/test-quality.ps1
   governance_regression: pwsh -NoProfile -File scripts/test-governance.ps1
   static_regression: pwsh -NoProfile -File scripts/test-static.ps1
+  structure_regression: pwsh -NoProfile -File scripts/test-structure.ps1
 
 docs_sync_policy:
   required: true

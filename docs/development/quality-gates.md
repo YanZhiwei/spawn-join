@@ -15,6 +15,7 @@ Spec、Plan、Tasks 和人工 Standards Review 负责；机械检查不能代替
 | 包产物 | uv build、隔离 wheel 安装、pip check、isolated import | 任一步失败或缺少 wheel/sdist |
 | 文档 | 本地 Markdown 链接和标题锚点、尾随空白、Git diff | 必备文档、链接目标或锚点缺失，共享文档依赖 Git 忽略路径，或空白错误 |
 | 治理记录 | `check-governance.ps1` 核对包名单、evidence、build-log、ADR 索引、共享链接及显式选中的 Feature | 包名缺失、多余或重复，或记录、引用、任务状态不一致 |
+| 仓库结构 | `scripts/check-structure.ps1`，规则在 `scripts/structure-contract.json` | 包未登记、路径/公共导出/`py.typed`/双语 README 缺失、依赖越界、根 manifest 出现 `project` 表、误提交生成物，或 `AGENTS.md` 超过上下文预算 |
 | 静态分析 | actionlint 1.7.12（`uvx actionlint-py==1.7.12.25`）、PSScriptAnalyzer 1.25.0 | workflow 语法/表达式错误，或 PowerShell 高信号规则违反 |
 
 根 [`pyproject.toml`](../../pyproject.toml) **只包含 tool 表**，不是 Python project 或 uv
@@ -31,6 +32,7 @@ uv.lock 所有。这些开发工具不会进入 wheel 的 Requires-Dist。
 - 治理检查通过 uv 在隔离环境中使用 Python 标准库 `tomllib` 和 `PyYAML==6.0.3` 解析包配置。
   首次使用需要可用的解释器和解析器缓存，缓存缺失时 uv 会下载。[uv 脚本依赖说明](https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies)
 - Node 22+：Pyright wrapper 使用已有 Node；入口拒绝缺失或旧版本，不隐式安装 Node。
+- 结构检查只依赖 PowerShell 7 和 Git；不需要 uv、Node、包虚拟环境或网络。
 - 静态分析：`uvx` 自动使用固定 `actionlint-py==1.7.12.25`；PSScriptAnalyzer 需预先安装：
   `Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force`。
 - 首次依赖同步、隔离构建及安装需要公开包索引网络，无真实服务、密钥或私有凭据。
@@ -52,13 +54,16 @@ pwsh -NoProfile -File scripts/quality.ps1 -Check build
 pwsh -NoProfile -File scripts/quality.ps1 -Check docs
 pwsh -NoProfile -File scripts/quality.ps1 -Check governance
 pwsh -NoProfile -File scripts/quality.ps1 -Check static
+pwsh -NoProfile -File scripts/quality.ps1 -Check structure
 pwsh -NoProfile -File scripts/test-quality.ps1
 pwsh -NoProfile -File scripts/test-governance.ps1
 pwsh -NoProfile -File scripts/test-static.ps1
+pwsh -NoProfile -File scripts/test-structure.ps1
 ```
 
-Package 是九个保留 Distribution 名称之一，省略则检查全部。`all` 包含文档、治理、静态分析和包检查；
-指定 Package 的包级任务不重复执行仓库级检查。只指定其他 Check 时不宣称其他门禁通过。
+Package 是九个保留 Distribution 名称之一，省略则检查全部。`all` 包含文档、治理、静态分析、
+结构检查和包检查；指定 Package 的包级任务不重复执行仓库级检查，`structure` 与
+`governance`/`static` 一样保持仓库级。只指定其他 Check 时不宣称其他门禁通过。
 工具缺失、锁不一致、安装失败都不会被跳过。
 
 日常开发和 CI 直接运行 `-Check docs`、`-Check governance`。两个入口都检查 Git 已跟踪和
@@ -84,6 +89,15 @@ CI 的 Agent 矩阵调用同一入口，不能通过跳过可选依赖代替覆�
 
 脚本输出实际命令及 `exit_code`；终态为 0 或失败 1。它不生成提交或自动宣称阶段完成。
 依赖同步会更新忽略的包级环境/元数据/缓存；“只读检查”指不自动重写源码和锁文件。
+
+### Repository structure contract
+
+`scripts/structure-contract.json` 是仓库结构检查的显式契约，记录每个 Distribution 的路径、
+允许的内部/外部运行时依赖和可选依赖，以及 `AGENTS.md` 的字节预算。新增、移动或退役包时
+同步更新该文件；`-Check structure` 从 Git 已跟踪和未被忽略的文件读取实际 manifest，缺少登记、
+路径不符、依赖越界，或缺少公共导出、`py.typed`、双语 README 都会失败。检查只依赖
+PowerShell 7 和 Git，不创建包环境或构建产物；失败路径由 `scripts/test-structure.ps1` 在
+独立临时 Git fixture 中回归。
 
 ### Explicitly fixing formatting
 
@@ -128,7 +142,7 @@ Client、ClientGroup、MCPConfig、MCPAdapter，并通过公开入口执行混�
 [`quality.yml`](../../.github/workflows/quality.yml) 对所有 PR、main push 和手动运行启用：
 
 - 九个保留包 × Linux/Python 3.11、Linux/Python 3.14、Windows/Python 3.11，共 27 组合；
-- 独立 governance job 执行文档和门禁故障回归；
+- 独立 governance job 执行文档、仓库结构检查、PR 证据检查和门禁故障回归；
 - 最后固定名称 `Quality Gate`，只有 packages 和 governance 都为 success 才成功；
 - 无路径过滤，避免只改文档时 required check 永远 pending；
 - contents:read、checkout 不持久化凭据、Action 固定 SHA、明确超时、取消过期运行；
@@ -192,6 +206,9 @@ gate、拒绝无引号 gate、安装器拥有的 Markdown 链接边界、Deliver
 Feature、同页和跨文件锚点、中文标题、重名标题和代码示例。
 `scripts/test-static.ps1` 覆盖 3 个静态分析场景（合法结构、坏 workflow、`Invoke-Expression`）。
 检查探针内容没有被格式检查重写，也不产生根级环境/锁/构建目录。
+`scripts/test-structure.ps1` 在路径含空格的临时 Git fixture 中覆盖 9 个结构场景：合法结构、
+缺少英文 README、隐式公共导出、缺少 `py.typed`、内部依赖越界、外部依赖越界、根 Python
+project、已跟踪构建产物和 `AGENTS.md` 预算超限；只使用 PowerShell 和 Git。
 
 - pytest 用例覆盖九个保留包的导入、身份、运行时依赖边界，以及 LLM 契约、工厂、同步行为，和
   DeepAgents 装配/委派/诊断契约；具体数量随包演进，不把用例数量当作业务覆盖率。
@@ -207,6 +224,8 @@ Feature、同页和跨文件锚点、中文标题、重名标题和代码示例�
 - 静态分析只覆盖 workflow 语法/表达式和 PowerShell 高信号规则，不验证运行时行为；
   `.agents/skills/` 的第三方脚本不在扫描范围。治理链接检查也不重写或校验安装器管理的
   `.opencode/commands/`、`.specify/extensions/` Vendor Prompt/README 的上游相对链接。
+- 结构检查只证明包清单、路径、公共文件存在和声明的依赖方向，不证明 README 内容、包行为
+  或依赖的实际安装结果；这些仍由包质量门、文档同步和 Review 负责。
 - 本期不安装 pre-commit、coverage 百分比门槛、漏洞扫描或发布流水线。
 - Standalone 质量入口/CI 不是 Spec Kit hook；[Release Delivery](spec-kit-delivery.md) 已接入
   项目原生命令和质量 Profile，Hook 关闭，安装不等于 Ralph 执行通过。
