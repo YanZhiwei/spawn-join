@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: structure-gate-closeout-20261205
+- **lane**: lightweight
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 123
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/123
+- **reviewed_head**: ed994690f772be461a4afbc9ed41cf7fb5c2307b
+- **original_pr_head**: ec06882e43b20b5bd7f66581750f17a2d1945db5
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 196a8dbbbab5268abf43d7dd76fb18ad7d0cf70a
+- **merged_revision**: 3b324b866b1b7d0bee87c384eabebc31666a02dc
+- **effective_head**: 3b324b866b1b7d0bee87c384eabebc31666a02dc
+- **merged_at**: 2026-12-05T15:13:09Z
+- **observed_at**: 2026-12-05T15:13:31.936Z
+- **outcome_recorded_at**: 2026-12-05T15:13:31.936Z
+- **verification_file**: .specify/delivery/structure-gate-closeout-20261205/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # Delivery evidence — structure gate closeout
 
 - **delivery_run**: structure-gate-closeout-20261205
@@ -110,3 +138,12 @@ README 现有公共 API/根导出说明仍准确，见 `runtime/package-readme-r
 
 Revert the 14 paths above. No persistent data, migration, release, or
 public-contract change is involved.
+
+## Close publication proof
+
+- **published_head**: ec06882e43b20b5bd7f66581750f17a2d1945db5
+- **reviewed_diff_archive**: runtime/published-head.diff
+- **reviewed_diff_archive_sha256**: 852a31b044a5b0ef1fb3a7cb2b2a68321afb7e7dd142fac105631c3c9cb26ec3
+- **reviewed_diff_archive_base**: 196a8dbbbab5268abf43d7dd76fb18ad7d0cf70a
+- **reviewed_diff_archive_head**: ec06882e43b20b5bd7f66581750f17a2d1945db5
+- **reviewed_diff_archive_reviewed_head**: ed994690f772be461a4afbc9ed41cf7fb5c2307b
