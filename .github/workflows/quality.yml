@@ -96,6 +96,8 @@ jobs:
           cache-dependency-glob: 'packages/**/uv.lock'
       - name: Check documents
         run: ./scripts/quality.ps1 -Check docs
+      - name: Check repository structure and dependency contract
+        run: ./scripts/quality.ps1 -Check structure
       - name: Check shared evidence in the PR head
         if: github.event_name == 'pull_request'
         run: ./scripts/check-pr-evidence.ps1 -EventPath $env:GITHUB_EVENT_PATH
@@ -115,6 +117,10 @@ jobs:
         env:
           SPAWN_JOIN_TEMP_DIR: ${{ runner.temp }}
         run: ./scripts/test-governance.ps1
+      - name: Test structure gate failure paths
+        env:
+          SPAWN_JOIN_TEMP_DIR: ${{ runner.temp }}
+        run: ./scripts/test-structure.ps1
       - name: Test PR evidence publication
         run: ./scripts/test-pr-evidence.ps1
       - name: Test gate failure paths

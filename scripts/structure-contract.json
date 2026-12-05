@@ -1,0 +1,62 @@
+{
+  "agentsMaxBytes": 16000,
+  "packages": {
+    "spawn-join-core": {
+      "path": "packages/core/spawn-join-core",
+      "internal": [],
+      "external": []
+    },
+    "spawn-join-common": {
+      "path": "packages/core/common",
+      "internal": [],
+      "external": ["pydantic"],
+      "runtimeExternal": []
+    },
+    "spawn-join-llm-provider": {
+      "path": "packages/core/llm-provider",
+      "internal": ["spawn-join-core", "spawn-join-common"],
+      "external": ["pydantic"]
+    },
+    "spawn-join-llm-channel": {
+      "path": "packages/infra/llm-channel",
+      "internal": ["spawn-join-llm-provider"],
+      "external": ["openai", "anthropic"]
+    },
+    "spawn-join-llm-provider-langchain": {
+      "path": "packages/infra/llm-provider-langchain",
+      "internal": ["spawn-join-llm-provider", "spawn-join-common"],
+      "external": [
+        "langchain-core",
+        "langchain-openai",
+        "langchain-anthropic",
+        "pydantic",
+        "pyyaml",
+        "python-dotenv"
+      ]
+    },
+    "spawn-join-llm-model-sync": {
+      "path": "packages/infra/llm-model-sync",
+      "internal": ["spawn-join-llm-provider", "spawn-join-common"],
+      "external": ["platformdirs", "pyyaml"]
+    },
+    "spawn-join-agent-deepagents": {
+      "path": "packages/infra/agent-deepagents",
+      "internal": ["spawn-join-llm-provider-langchain", "spawn-join-common"],
+      "external": ["deepagents", "langchain", "langchain-core", "langgraph", "fastmcp"]
+    },
+    "spawn-join-agent-work": {
+      "path": "packages/infra/agent-work",
+      "internal": [],
+      "external": ["pyzmq"]
+    },
+    "spawn-join-personal-agent": {
+      "path": "packages/apps/personal-agent",
+      "internal": [
+        "spawn-join-agent-deepagents",
+        "spawn-join-agent-work",
+        "spawn-join-llm-provider-langchain"
+      ],
+      "external": ["langgraph-checkpoint-sqlite"]
+    }
+  }
+}

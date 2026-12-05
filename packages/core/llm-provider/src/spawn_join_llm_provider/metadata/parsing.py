@@ -11,13 +11,13 @@ from spawn_join_common import FieldReader
 from spawn_join_common.validation import validate_with
 
 from ..errors import ConfigurationError
-from .types import _parse_model_key  # pyright: ignore[reportPrivateUsage]
 from .types import (
     ModelChannel,
     ModelMetadata,
     ModelMetadataDocument,
     ModelMetadataOverride,
     ModelSource,
+    parse_model_key,
 )
 
 _OVERRIDE_FIELDS = frozenset(
@@ -63,7 +63,7 @@ def _normalize_channel(value: object, name: str) -> object:
 
 
 def _normalize_model(value: object, key: str) -> object:
-    _parse_model_key(key, f"models.{key}")
+    parse_model_key(key, f"models.{key}")
     if not isinstance(value, Mapping):
         return value
     model = _mapping(cast("object", value), f"models.{key}")

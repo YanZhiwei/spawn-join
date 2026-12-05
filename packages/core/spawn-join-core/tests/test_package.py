@@ -1,8 +1,11 @@
 """Check the existing Core distribution and dependency boundary."""
 
 from importlib import import_module, metadata
+from importlib.resources import files
 
 import pytest
+
+import spawn_join_core
 
 
 @pytest.mark.parametrize(
@@ -25,3 +28,11 @@ def test_distribution_identity() -> None:
 
 def test_core_has_no_runtime_dependencies() -> None:
     assert not metadata.requires("spawn-join-core")
+
+
+def test_public_exports_are_explicit() -> None:
+    assert spawn_join_core.__all__ == ["__version__"]
+
+
+def test_py_typed_marker_is_packaged() -> None:
+    assert (files("spawn_join_core") / "py.typed").is_file()

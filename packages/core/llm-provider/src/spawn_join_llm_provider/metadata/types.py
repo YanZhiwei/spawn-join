@@ -99,7 +99,8 @@ def _as_non_empty_str(value: object, path: str) -> str:
     return text
 
 
-def _parse_model_key(value: object, path: str) -> str:
+def parse_model_key(value: object, path: str) -> str:
+    """Validate a canonical ``<lab>/<model>`` key for metadata modules."""
     key = _as_non_empty_str(value, path)
     if _MODEL_KEY.fullmatch(key) is None:
         raise ConfigurationError(f"{path}: must use <lab>/<model>")
@@ -441,7 +442,7 @@ class ModelMetadata:
     @classmethod
     def _validate_key(cls, value: str) -> str:
         try:
-            return _parse_model_key(value, "metadata key")
+            return parse_model_key(value, "metadata key")
         except ConfigurationError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -552,7 +553,7 @@ class ModelChannel:
     @classmethod
     def _validate_base_model(cls, value: str) -> str:
         try:
-            return _parse_model_key(value, "channel base_model")
+            return parse_model_key(value, "channel base_model")
         except ConfigurationError as exc:
             raise ValueError(str(exc)) from exc
 

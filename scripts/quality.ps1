@@ -14,7 +14,7 @@ param(
         'spawn-join-personal-agent', 'spawn-join-agent-work')]
     [string]$Package,
 
-    [ValidateSet('all', 'format', 'lint', 'type', 'test', 'build', 'docs', 'governance', 'static')]
+    [ValidateSet('all', 'format', 'lint', 'type', 'test', 'build', 'docs', 'governance', 'static', 'structure')]
     [string]$Check = 'all',
 
     [ValidateNotNullOrEmpty()]
@@ -413,6 +413,7 @@ try {
     # Governance and static analysis are repository-level; package-scoped runs skip them.
     $runGovernance = $Check -eq 'governance' -or ($Check -eq 'all' -and -not $Package)
     $runStatic = $Check -eq 'static' -or ($Check -eq 'all' -and -not $Package)
+    $runStructure = $Check -eq 'structure' -or ($Check -eq 'all' -and -not $Package)
     if ($runGovernance) {
         $arguments = @('-NoProfile', '-File',
             (Join-Path $root 'scripts/check-governance.ps1'), '-Root', $root)
@@ -423,8 +424,12 @@ try {
         Invoke-Checked 'pwsh' @('-NoProfile', '-File',
             (Join-Path $root 'scripts/check-static.ps1'), '-Root', $root)
     }
+    if ($runStructure) {
+        Invoke-Checked 'pwsh' @('-NoProfile', '-File',
+            (Join-Path $root 'scripts/check-structure.ps1'), '-Root', $root)
+    }
     if ($Check -in @('all', 'docs')) { Test-Documentation }
-    if ($Check -notin @('docs', 'governance', 'static')) {
+    if ($Check -notin @('docs', 'governance', 'static', 'structure')) {
         Get-Command uv -ErrorAction Stop | Out-Null
         if ($Check -in @('all', 'type')) {
             Get-Command node -ErrorAction Stop | Out-Null
