@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import aiosqlite
 from deepagents.backends import FilesystemBackend
@@ -33,6 +34,21 @@ from spawn_join_agent_deepagents import (
 from .approvals import default_gated_tool_policy
 from .config import AppConfig
 from .errors import HostConfigError
+from .memory import MemoryStore, memory_tools
+from .skills import skills_configuration
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are SpawnJoin Personal Agent. Use memory_write for durable, structured "
+    "preferences, corrections, project context, and references in this workspace. "
+    "Read memory with memory_read; never edit files under memory/ with edit_file. "
+    "Work only inside the workspace and ask for approval before protected actions."
+)
+
+READ_ONLY_MEMORY_PROMPT = (
+    "You are SpawnJoin Personal Agent. Automatic memory writes are disabled; use "
+    "memory_read to consult existing workspace memory. Work only inside the "
+    "workspace and ask for approval before protected actions."
+)
 
 
 def workspace_permissions() -> tuple[FilesystemPermission, ...]:
@@ -88,6 +104,23 @@ def _normalize_skills(
         raise HostConfigError(f"skills: {exc}") from exc
 
 
+def _workspace_path(workspace_root: Path, candidate: Path, label: str) -> Path:
+    """校验子路径位于工作区且不是符号链接/junction。"""
+
+    try:
+        root = workspace_root.resolve()
+        resolved = candidate.resolve()
+    except OSError as exc:
+        raise HostConfigError(f"{label}: cannot resolve path: {exc}") from exc
+    if not resolved.is_relative_to(root):
+        raise HostConfigError(f"{label}: escapes workspace root: {candidate}")
+    if candidate.exists():
+        expected = candidate.parent.resolve() / candidate.name
+        if resolved != expected:
+            raise HostConfigError(f"{label}: must not be a link or junction")
+    return candidate
+
+
 @dataclass(frozen=True, slots=True)
 class HostSession:
     """装配好的 supervisor 加上本宿主拥有的资源。
@@ -126,8 +159,9 @@ async def open_host_session(
     目录下；默认不暴露任何 shell 执行工具。
 
     ``interrupt_on`` 未显式提供时使用 ``default_gated_tool_policy()``；
-    ``tools``/``memory``/``skills``/``system_prompt`` 是可选的扩展接缝，
-    默认保持空配置。
+    ``tools``/``memory``/``skills``/``system_prompt`` 是可选的扩展接缝。
+    默认加载工作区 ``/memory/MEMORY.md`` 与 ``/skills``，并注入记忆工具；
+    ``auto_memory=False`` 时只注入只读工具与只读提示。
     """
 
     resolved_memory = _normalize_memory(memory)
@@ -137,6 +171,32 @@ async def open_host_session(
         config.data_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise HostConfigError(f"host: cannot prepare directories: {exc}") from exc
+    memory_root = _workspace_path(
+        config.workspace_root, config.memory_root, "memory root"
+    )
+    skills_root = _workspace_path(
+        config.workspace_root, config.skills_root, "skills root"
+    )
+    memory_store = MemoryStore(memory_root)
+    if config.auto_memory or not memory_store.index_path.exists():
+        memory_store.rebuild_index()
+    if resolved_memory is None:
+        resolved_memory = MemoryConfiguration(sources=("/memory/MEMORY.md",))
+    default_skills = skills_configuration(skills_root)
+    if resolved_skills is None:
+        resolved_skills = default_skills
+    reserved = {"memory_write", "memory_read"}
+    collisions = sorted(tool.name for tool in tools if tool.name in reserved)
+    if collisions:
+        raise HostConfigError(
+            "tools: reserved memory tool names: " + ", ".join(collisions)
+        )
+    injected = memory_tools(memory_store, auto_memory=config.auto_memory)
+    prompt = system_prompt
+    if prompt is None:
+        prompt = (
+            DEFAULT_SYSTEM_PROMPT if config.auto_memory else READ_ONLY_MEMORY_PROMPT
+        )
     backend = FilesystemBackend(root_dir=config.workspace_root, virtual_mode=True)
     connection = await aiosqlite.connect(config.data_dir / "threads.db")
     checkpointer = AsyncSqliteSaver(connection, serde=strict_msgpack_serializer())
@@ -147,10 +207,10 @@ async def open_host_session(
         permissions=workspace_permissions(),
         interrupt_on=gated,
         checkpointer=checkpointer,
-        tools=tools,
+        tools=(*tools, *injected),
         memory=resolved_memory,
         skills=resolved_skills,
-        system_prompt=system_prompt,
+        system_prompt=prompt,
         name=name,
     )
     assembly = build_supervisor(spec)

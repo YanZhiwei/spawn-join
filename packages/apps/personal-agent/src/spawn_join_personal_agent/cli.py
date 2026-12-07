@@ -43,7 +43,12 @@ from .approvals import (
 from .chat import ChatTurnResult, run_chat_turn
 from .config import AppConfig, default_data_dir
 from .errors import HostError
-from .host import HostSession, open_host_session
+from .host import _workspace_path  # pyright: ignore[reportPrivateUsage]
+from .host import (
+    HostSession,
+    open_host_session,
+)
+from .memory import MemoryStore, MemoryStoreError
 from .scheduler import Scheduler
 from .work.models import WorkItem, WorkStatus
 from .work.store import WorkStore
@@ -179,6 +184,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Catalog entry used for the worker purpose",
     )
 
+    memory = subparsers.add_parser("memory", help="Inspect workspace memory")
+    memory_sub = memory.add_subparsers(dest="memory_command", required=True)
+    memory_sub.add_parser("list", help="List memory notes")
+    memory_show = memory_sub.add_parser("show", help="Show one memory note")
+    memory_show.add_argument("id")
+    memory_history = memory_sub.add_parser("history", help="List note versions")
+    memory_history.add_argument("id")
+    memory_rollback = memory_sub.add_parser("rollback", help="Roll a note back")
+    memory_rollback.add_argument("id")
+    memory_rollback.add_argument("--version", type=int, required=True)
+    memory_delete = memory_sub.add_parser("delete", help="Delete a memory note")
+    memory_delete.add_argument("id")
+    memory_delete.add_argument("--purge", action="store_true")
+    memory_path = memory_sub.add_parser("path", help="Print the topic path")
+    memory_path.add_argument("id")
+
     report = subparsers.add_parser("report", help="Show outcomes")
     report.add_argument(
         "--status",
@@ -269,6 +290,47 @@ def _due(config: AppConfig) -> int:
         _write(f"[{item.status.value}] {item.id} due={due} {item.goal[:60]}")
     _write(f"due: {len(items)} unfinished item(s)")
     return 0
+
+
+def _memory(root: Path, args: argparse.Namespace) -> int:
+    workspace = root / "workspace"
+    memory_root = _workspace_path(workspace, workspace / "memory", "memory root")
+    store = MemoryStore(memory_root)
+    action = str(args.memory_command)
+    if action == "list":
+        notes = store.list_notes()
+        for note in notes:
+            _write(f"{note.id} {note.type.value} {note.title} {note.updated_at}")
+        _write(f"memory: {len(notes)} note(s)")
+        return 0
+    note_id = str(args.id)
+    if action == "show":
+        note = store.read(note_id)
+        _write(store.path(note.id).read_text(encoding="utf-8"))
+        return 0
+    if action == "history":
+        has_topic = store.path(note_id).exists()
+        has_versions = (store.root / "versions" / note_id).is_dir()
+        if not has_topic and not has_versions:
+            raise MemoryStoreError("memory_not_found", f"note not found: {note_id}")
+        versions = store.history(note_id)
+        for version in versions:
+            _write(f"v{version.version} {version.created_at}")
+        _write(f"history: {len(versions)} version(s)")
+        return 0
+    if action == "rollback":
+        result = store.rollback(note_id, int(args.version))
+        _write(f"rolled back {note_id} to v{args.version} as v{result.version}")
+        return 0
+    if action == "delete":
+        store.delete(note_id, purge=bool(args.purge))
+        _write(f"deleted {note_id}" + (" (purged)" if args.purge else ""))
+        return 0
+    if action == "path":
+        store.read(note_id)
+        _write(str(store.path(note_id).resolve()))
+        return 0
+    raise HostError(f"memory: unknown command: {action}")
 
 
 def _report(config: AppConfig, args: argparse.Namespace) -> int:
@@ -751,6 +813,32 @@ def _run_chat_interactive(
         return 130
 
 
+def _dispatch(
+    config: AppConfig,
+    bindings: ModelBindings | None,
+    args: argparse.Namespace,
+) -> int:
+    if args.command == "accept":
+        return _accept(config, args)
+    if args.command == "due":
+        return _due(config)
+    if args.command == "report":
+        return _report(config, args)
+    if args.command == "run":
+        return asyncio.run(_run(config, bindings, args))
+    if args.command == "serve":
+        try:
+            return asyncio.run(_serve_with_signals(config, bindings, args))
+        except KeyboardInterrupt:
+            _write("personal-agent: stopped")
+            return 130
+    if args.command == "chat":
+        return _run_chat_interactive(config, bindings, args)
+    if args.command == "approve":
+        return asyncio.run(_approve(config, bindings, args))
+    return 0
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -761,26 +849,10 @@ def main(
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
     try:
+        if args.command == "memory":
+            return _memory(Path(args.root), args)
         config = _app_config(args)
-        if args.command == "accept":
-            return _accept(config, args)
-        if args.command == "due":
-            return _due(config)
-        if args.command == "report":
-            return _report(config, args)
-        if args.command == "run":
-            return asyncio.run(_run(config, bindings, args))
-        if args.command == "serve":
-            try:
-                return asyncio.run(_serve_with_signals(config, bindings, args))
-            except KeyboardInterrupt:
-                _write("personal-agent: stopped")
-                return 130
-        if args.command == "chat":
-            return _run_chat_interactive(config, bindings, args)
-        if args.command == "approve":
-            return asyncio.run(_approve(config, bindings, args))
+        return _dispatch(config, bindings, args)
     except HostError as exc:
         _write(f"personal-agent: {exc}", error=True)
         return 1
-    return 0

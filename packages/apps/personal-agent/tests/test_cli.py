@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
+import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,7 @@ from spawn_join_personal_agent import (
 from spawn_join_personal_agent.approvals import pause_for_approval
 from spawn_join_personal_agent.cli import _serve  # pyright: ignore[reportPrivateUsage]
 from spawn_join_personal_agent.config import AppConfig
+from spawn_join_personal_agent.memory import MemoryStore
 
 
 def _root(tmp_path: Path) -> Path:
@@ -87,6 +90,22 @@ class _ScriptedModel(BaseChatModel):
     ) -> BaseChatModel:
         del tools, tool_choice, kwargs
         return self
+
+
+def _link_dir(link: Path, target: Path) -> bool:
+    try:
+        link.symlink_to(target, target_is_directory=True)
+        return True
+    except OSError:
+        if os.name != "nt":
+            return False
+    result = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
 
 
 def _write_call() -> AIMessage:
@@ -310,6 +329,101 @@ def test_serve_stops_when_event_is_set(
     stop = asyncio.Event()
     stop.set()
     assert asyncio.run(_serve(config, bindings, args, stop=stop)) == 0
+
+
+def test_memory_cli_round_trip(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    root = _root(tmp_path)
+    store = MemoryStore(root / "workspace" / "memory")
+    note = store.write("user", "CLI note", "first body", source_session="chat").note
+
+    assert main(_argv(root, "memory", "list")) == 0
+    out = capsys.readouterr().out
+    assert f"{note.id} user CLI note" in out
+    assert "1 note(s)" in out
+
+    assert main(_argv(root, "memory", "show", note.id)) == 0
+    out = capsys.readouterr().out
+    assert "schema_version: 1" in out
+    assert "first body" in out
+
+    store.write("user", "CLI note", "second body")
+    assert main(_argv(root, "memory", "history", note.id)) == 0
+    out = capsys.readouterr().out
+    assert "v2" in out
+    assert "v1" in out
+    assert "2 version(s)" in out
+
+    assert main(_argv(root, "memory", "rollback", note.id, "--version", "1")) == 0
+    out = capsys.readouterr().out
+    assert "as v3" in out
+    assert store.read(note.id).body == "first body"
+
+    assert main(_argv(root, "memory", "path", note.id)) == 0
+    out = capsys.readouterr().out.strip()
+    assert Path(out).is_file()
+
+    assert main(_argv(root, "memory", "delete", note.id, "--purge")) == 0
+    out = capsys.readouterr().out
+    assert "purged" in out
+    assert main(_argv(root, "memory", "show", note.id)) == 1
+    err = capsys.readouterr().err
+    assert "memory_not_found" in err
+
+
+def test_memory_cli_rejects_invalid_version_and_missing_note(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    store = MemoryStore(root / "workspace" / "memory")
+    note = store.write("user", "CLI invalid", "body").note
+
+    assert main(_argv(root, "memory", "rollback", note.id, "--version", "0")) == 1
+    err = capsys.readouterr().err
+    assert "memory_history" in err
+
+    assert main(_argv(root, "memory", "rollback", note.id, "--version", "99")) == 1
+    err = capsys.readouterr().err
+    assert "memory_history" in err
+
+    assert main(_argv(root, "memory", "show", "user-missing")) == 1
+    err = capsys.readouterr().err
+    assert "memory_not_found" in err
+
+    assert main(_argv(root, "memory", "history", "user-missing")) == 1
+    err = capsys.readouterr().err
+    assert "memory_not_found" in err
+
+    assert main(_argv(root, "memory", "path", "user-missing")) == 1
+    err = capsys.readouterr().err
+    assert "memory_not_found" in err
+
+
+def test_memory_cli_does_not_require_model_catalog(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = tmp_path / "bare"
+    root.mkdir()
+
+    assert main(_argv(root, "memory", "list")) == 0
+    out = capsys.readouterr().out
+    assert "0 note(s)" in out
+
+
+def test_memory_cli_rejects_junction_memory_root(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    workspace = root / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside-memory"
+    outside.mkdir()
+    if not _link_dir(workspace / "memory", outside):
+        pytest.skip("directory links are not available on this host")
+
+    assert main(_argv(root, "memory", "list")) == 1
+    err = capsys.readouterr().err
+    assert "memory root" in err
+    assert not (outside / "MEMORY.md").exists()
 
 
 def test_chat_completes_and_persists_turn(
