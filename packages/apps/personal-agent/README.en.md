@@ -119,11 +119,22 @@ consult the per-domain examples as needed.
 - HITL approval persistence: action lists, decisions, and timestamps in an
   own SQLite table; decided records are immutable; resume commands are
   structurally aligned with the action count;
-- Six CLI subcommands (`accept/due/run/serve/report/approve`): stable exit
+- Ten CLI subcommands (`accept/due/run/serve/report/approve`): stable exit
   codes 0/1; `serve` runs continuously and stops on SIGINT/SIGTERM;
   credentials only via the `LLM_API_KEY` environment variable;
 - Offline tests (including end-to-end coverage) plus a runnable example, independent
   wheel/sdist, `py.typed`, and a quality profile.
+
+## Personal Agent MVP additions
+
+- `chat --thread ID`: multi-turn chat, inline approvals, and thread resume after restart.
+- `memory list/show/history/rollback/delete/path`: per-workspace structured memory with versions.
+- `schedule add/list/show/pause/resume/remove`: `at/every/cron` plans; `run`/`serve` tick before work items.
+- `mcp list`: optional `mcp.json` service report; every MCP tool is approval-gated by default.
+- Data: `data/work.db`, `data/schedules.db`, `data/approvals.db`, `data/threads.db`; memory and skills live under `workspace/memory/` and `workspace/skills/`.
+- Security defaults: `write_file`/`edit_file`/`delete` and all MCP tools are gated; `memory_write` is exempt; repeatable `--auto-approve-tool NAME` prints the effective relaxed list at startup.
+- Limits: single host/data root; no Web UI, IM, RAG, MCP server, or multi-tenancy; no full conversation summaries; cron follows local wall-clock DST semantics.
+- Offline examples: `examples/offline_mvp.py`, `examples/offline_schedule.py`, `examples/offline_mcp.py`; test commands are in Development and verification.
 
 ## Installation
 
@@ -889,6 +900,10 @@ spawn-join-personal-agent [--root DIR] [--model-catalog PATH]
         [--supervisor-model NAME] [--worker-model NAME]
         [--poll-interval SECONDS] [--max-cycles N]
     report [--status STATUS]
+    chat [--thread ID] [--auto-approve-tool NAME]... [--no-auto-memory]
+    memory list|show|history|rollback|delete|path ...
+    schedule add|list|show|pause|resume|remove ...
+    mcp list
     approve --list | approve --record ID [--reject] [--message MSG]
 ```
 
@@ -956,10 +971,11 @@ mainly:
   `pause_for_approval`, `resume_approved`, `resume_rejected`;
 - `HostSession`, `open_host_session`;
 - `Scheduler`, `WorkExecutor`;
+- `Schedule`, `ScheduleKind`, `ScheduleStore`, `ScheduleService`;
 - `WorkItem`, `WorkStatus`, `WorkStore`;
 - Stable error types (`HostError` base plus `HostConfigError`,
-  `HostStoreError`, `HostSchedulingError`, `HostApprovalError`,
-  `WorkTransitionError`).
+  `HostStoreError`, `HostSchedulingError`, `HostRecurringScheduleError`,
+  `HostApprovalError`, `WorkTransitionError`).
 
 Internal modules (`work/`, `scheduler`, `approvals`, `host`, `cli`) do not
 become public contracts just because they are importable.
@@ -1020,7 +1036,7 @@ an explicit `--root` still overrides the CLI default.
 | `scheduler.py` | asyncio due scheduler | Executor exceptions never abort siblings; parent cancellation requeues, then propagates |
 | `approvals.py` | HITL approval book and resume commands | Decided records are immutable; decisions align with actions in order |
 | `host.py` | Supervisor assembly and host resource ownership | `build_supervisor` is the only assembly authority; the caller closes resources |
-| `cli.py` | Six-subcommand entry point | Stable exit codes; `bindings` is the explicit model injection seam |
+| `cli.py` | Ten-subcommand entry point | Stable exit codes; `bindings` is the explicit model injection seam |
 
 ### Dependency direction
 
@@ -1090,7 +1106,7 @@ approve:
   (boundary validation).
 - Assembly: `test_host_assembly` (resource ownership, path guardrails, the
   strict serializer, fake-model smoke execution).
-- End to end: `test_cli` (six-subcommand smoke + stable exit codes) and
+- End to end: `test_cli` (ten-subcommand smoke + stable exit codes) and
   `test_e2e_offline` (US1–US4 through the real loop; side effects asserted by
   counting files inside a controlled tmpdir).
 - All cases run offline: no real secrets, no external services; new

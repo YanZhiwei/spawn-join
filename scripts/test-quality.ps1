@@ -142,6 +142,15 @@ try {
     $agentProbe = Join-Path $fixture 'packages/infra/agent-deepagents/tests/test_mcp_extra.py'
     $appName = 'spawn-join-personal-agent'
     Assert-GateResult 'installed app launcher prints help' build $true 'usage: personal-agent' $appName
+    $brokenPersonalCall = $qualityText.Replace(
+        'assert "personal-extra:call" in str(response)', 'assert False')
+    if ($brokenPersonalCall -eq $qualityText) {
+        throw 'quality.ps1 does not contain the personal-agent MCP call probe.'
+    }
+    Set-Content -LiteralPath $runner -Value $brokenPersonalCall
+    Assert-GateResult 'app MCP tool call failure propagates' build $false `
+        'personal-mcp-call-probe' $appName
+    Copy-Item -LiteralPath "$root/scripts/quality.ps1" -Destination $runner
     $appManifest = Join-Path $fixture 'packages/apps/personal-agent/pyproject.toml'
     $originalManifest = Get-Content -Raw -LiteralPath $appManifest
     Set-Content -LiteralPath $appManifest -Value ($originalManifest.Replace(

@@ -64,6 +64,7 @@ msgpack checkpointer（跨重启 thread 恢复）。
   - [完整示例：装配与资源关闭](#完整示例装配与资源关闭)
   - [完整示例：自定义审批门禁](#完整示例自定义审批门禁)
   - [HostSession 字段断言](#hostsession-字段断言)
+- [Personal Agent MVP 新增能力](#personal-agent-mvp-新增能力)
 - [CLI](#cli)
   - [CLI 完整流程演示](#cli-完整流程演示)
 - [公共 API](#公共-api)
@@ -100,7 +101,7 @@ msgpack checkpointer（跨重启 thread 恢复）。
   启用（等价于 `LANGGRAPH_STRICT_MSGPACK` 开关，但不修改进程环境）；
 - HITL 审批持久化：动作列表/决定/时间戳落独立 SQLite 表，已决不可变，
   恢复命令与动作数结构性对齐；
-- 六子命令 CLI（`accept/due/run/serve/report/approve`）：稳定退出码 0/1；
+- 十子命令 CLI（`accept/due/run/serve/report/approve`）：稳定退出码 0/1；
   `serve` 常驻执行并由 SIGINT/SIGTERM 优雅停止；凭据仅走 `LLM_API_KEY` 环境变量；
 - 离线测试（含端到端用例）、可运行示例、独立 wheel/sdist、`py.typed` 和质量 profile。
 
@@ -846,6 +847,16 @@ report = session.assembly.report
 assert report.resources.backend_kind == "filesystem"
 assert report.resources.permissions.allow == 1
 ```
+## Personal Agent MVP 新增能力
+
+- `chat --thread ID`：多轮对话、inline 审批、重启后继续同一 thread。
+- `memory list/show/history/rollback/delete/path`：工作区结构化记忆、版本与回滚。
+- `schedule add/list/show/pause/resume/remove`：`at/every/cron` 计划；`run`/`serve` 先 tick 再执行。
+- `mcp list`：可选 `mcp.json` 服务报告；MCP 工具默认全部审批。
+- 数据：`data/work.db`、`data/schedules.db`、`data/approvals.db`、`data/threads.db`；记忆/技能位于 `workspace/memory/`、`workspace/skills/`。
+- 安全默认：`write_file`/`edit_file`/`delete` 与所有 MCP 工具 gated；`memory_write` 豁免；`--auto-approve-tool NAME` 可重复，启动时打印实际放宽列表。
+- 限制：单机单数据目录；无 Web UI/IM/RAG/MCP Server/多租户；不保存完整会话摘要；cron 使用本地墙钟 DST 语义。
+- 示例与测试：`examples/offline_mvp.py`、`examples/offline_schedule.py`、`examples/offline_mcp.py`；`uv run --locked --directory packages/apps/personal-agent pytest -q`；`pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent`。
 
 ## CLI
 
@@ -859,6 +870,10 @@ spawn-join-personal-agent [--root DIR] [--model-catalog PATH]
         [--supervisor-model NAME] [--worker-model NAME]
         [--poll-interval SECONDS] [--max-cycles N]
     report [--status STATUS]
+    chat [--thread ID] [--auto-approve-tool NAME]... [--no-auto-memory]
+    memory list|show|history|rollback|delete|path ...
+    schedule add|list|show|pause|resume|remove ...
+    mcp list
     approve --list | approve --record ID [--reject] [--message MSG]
 ```
 
@@ -976,7 +991,7 @@ personal-agent: idempotency_key: already exists: inv-1
 | `scheduler.py` | asyncio due 调度 | 执行器异常不中断兄弟项；父级取消先重排队再传播 |
 | `approvals.py` | HITL 审批簿与恢复命令 | 已决记录不可变；决定与动作严格按序对齐 |
 | `host.py` | supervisor 装配与宿主资源所有权 | `build_supervisor` 是唯一装配权威；资源由调用方关闭 |
-| `cli.py` | 六子命令入口 | 稳定退出码；`bindings` 是显式模型注入接缝 |
+| `cli.py` | 十子命令入口 | 稳定退出码；`bindings` 是显式模型注入接缝 |
 
 ### 依赖方向
 
@@ -1037,7 +1052,7 @@ approve：
   硬杀恢复）、`test_approvals`(暂停/决定/重启对齐)、`test_config`（边界校验）。
 - 装配：`test_host_assembly`（资源所有权、路径守卫、strict 序列化器、fake 模型
   冒烟执行）。
-- 端到端：`test_cli`（六子命令冒烟 + 稳定退出码）与 `test_e2e_offline`（US1–US4
+- 端到端：`test_cli`（十子命令冒烟 + 稳定退出码）与 `test_e2e_offline`（US1–US4
   全链路；以受控 tmpdir 内文件计数断言副作用）。
 - 全部用例离线运行：不读真实密钥、不连接外部服务；新增行为必须先有失败
   测试再实现（见仓库 `AGENTS.md`）。

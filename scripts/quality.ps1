@@ -329,6 +329,87 @@ asyncio.run(call_installed_tools())
     Invoke-Checked $extraPython @('-I', '-c', $extraProbe)
 }
 
+function Test-PersonalAgentInstallVariants {
+    param([string]$Directory, [string]$Python, [string]$BasePython, [string[]]$Wheels)
+    $baseProbe = @'
+import importlib.util
+from importlib.metadata import distribution
+from spawn_join_personal_agent import main
+assert callable(main)
+assert distribution("spawn-join-personal-agent").metadata["Name"] == "spawn-join-personal-agent"
+assert importlib.util.find_spec("fastmcp") is None, "base wheel installed FastMCP"
+assert importlib.util.find_spec("mcp") is None, "base wheel installed MCP"
+'@
+    Invoke-Checked $BasePython @('-I', '-c', $baseProbe)
+
+    $requirements = Join-Path $Directory 'personal-mcp-requirements.txt'
+    $export = @('export', '--locked', '--directory', $packages['spawn-join-personal-agent'].Path,
+        '--extra', 'mcp', '--no-dev', '--no-emit-project', '--format', 'requirements-txt',
+        '--output-file', $requirements)
+    foreach ($localName in $packages.Keys) {
+        $export += @('--no-emit-package', $localName)
+    }
+    Invoke-Checked 'uv' $export
+    $extraDirectory = Join-Path $Directory 'installed-personal-mcp'
+    Invoke-Checked 'uv' @('venv', '--python', $Python, $extraDirectory)
+    $extraPython = Get-VenvPython $extraDirectory
+    Invoke-Checked 'uv' (@('pip', 'install', '--python', $extraPython,
+            '--no-deps', '-r', $requirements) + $Wheels)
+    Invoke-Checked 'uv' @('pip', 'check', '--python', $extraPython)
+    $extraProbe = @'
+import asyncio
+import json
+import sys
+import tempfile
+from importlib.metadata import distribution
+from pathlib import Path
+
+from fastmcp import Client
+from langchain.mcp import MCPAdapter
+
+from spawn_join_personal_agent.mcp_host import (
+    approval_policy_for_mcp,
+    open_mcp,
+    supervisor_tools,
+    tool_names,
+)
+
+assert callable(Client) and callable(MCPAdapter)
+metadata = distribution("spawn-join-personal-agent").metadata
+assert metadata["Name"] == "spawn-join-personal-agent"
+assert "mcp" in (metadata.get_all("Provides-Extra") or ())
+
+async def main() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        server = root / "server.py"
+        server.write_text(
+            "from fastmcp import FastMCP\n"
+            "server = FastMCP('personal-extra')\n"
+            "@server.tool()\n"
+            "def echo(value: str) -> str: return 'personal-extra:' + value\n"
+            "server.run(transport='stdio', show_banner=False)\n",
+            encoding="utf-8",
+        )
+        config = root / "mcp.json"
+        config.write_text(json.dumps({"mcpServers": {"local": {
+            "command": sys.executable,
+            "args": [str(server)],
+        }}}), encoding="utf-8")
+        async with open_mcp(config) as tools:
+            assert tools.report.status == "ready"
+            names = tool_names(tools)
+            assert len(names) == 1 and names[0].endswith("echo"), names
+            policy = approval_policy_for_mcp(tools)
+            assert policy[names[0]] is True
+            response = await supervisor_tools(tools)[0].ainvoke({"value": "call"})
+            assert "personal-extra:call" in str(response), "personal-mcp-call-probe"
+
+asyncio.run(main())
+'@
+    Invoke-Checked $extraPython @('-I', '-c', $extraProbe)
+}
+
 function Test-DistributionBuild {
     param([string]$Name, [string]$Python)
     $parent = if ($env:SPAWN_JOIN_TEMP_DIR) {
@@ -390,6 +471,8 @@ env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOM
 subprocess.run([launcher, "--help"], check=True, env=env, cwd=launcher.parent)
 '@
             Invoke-Checked $installedPython @('-I', '-c', $identityProbe, $Name, $importName)
+            Test-PersonalAgentInstallVariants -Directory $temporary -Python $Python `
+                -BasePython $installedPython -Wheels $wheels
         }
         if ($Name -eq 'spawn-join-common') {
             Test-CommonInstallVariants -Directory $temporary -Python $Python `

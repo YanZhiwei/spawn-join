@@ -1,0 +1,204 @@
+schema_version: "1.0"
+delivery_run: personal-agent-baseline-20261205
+feature: 021-personal-agent-mvp
+tasks:
+  - id: T001
+    status: pass
+    slice: S1
+    commit: b74bab645030d9439f493d19cd477dcf991918bf
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S1
+  - id: T002
+    status: pass
+    slice: S1
+    commit: b6da3c050b4b840fb5b7bccbe1c788f683e62759
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S1
+  - id: T003
+    status: pass
+    slice: S1
+    commit: 3ee71d320eea96192285882b619873f4f4132129
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S1
+  - id: T004
+    status: pass
+    slice: S2
+    commit: 0b1becfd51d4b9108698e56886848f96c0eb2642
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S2
+  - id: T005
+    status: pass
+    slice: S2
+    commit: 1e02a272151eb1f5f61b020ccc662985b45cc928
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S2
+  - id: T006
+    status: pass
+    slice: S3
+    commit: 3a9659837667bcff85f373b766be114284facac6
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S3
+  - id: T007
+    status: pass
+    slice: S3
+    commit: 39492bc2f5f4b58872655a742f268c4e1bad95ae
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S3
+  - id: T008
+    status: pass
+    slice: S3
+    commit: 057facb32b6d48d3828e5b1ac0c820f4907b8031
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S3
+  - id: T009
+    status: pass
+    slice: S3
+    commit: 4411d5832d0cdea05fc4fa7c4af67e1e0fd3310b
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S3
+  - id: T010
+    status: pass
+    slice: S3
+    commit: 9d50b2ca5511b87774ca0368119fc8b6b423e59c
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S3
+  - id: T011
+    status: pass
+    slice: S4
+    commit: 86d56b64408f8f37d834695099418503ee0de8c3
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S4
+  - id: T012
+    status: pass
+    slice: S4
+    commit: d9125070cac81ee855b2a194c0edc0641e6d89ab
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S4
+  - id: T013
+    status: pass
+    slice: S4
+    commit: 03bd8ecfa689b38d545d8d6cf8b4914fc27fde32
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S4
+  - id: T014
+    status: pass
+    slice: S4
+    commit: 8f998da79f6c3666859f9b6cb5288adbc75e2356
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S4
+  - id: T015
+    status: pass
+    slice: S5
+    commit: f9eeda08b0aa7a06de4dc5eae95d7bf65a6047c4
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S5
+  - id: T016
+    status: pass
+    slice: S5
+    commit: c17ec710f52124d87eb5f33a88493b8d35a6b450
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S5
+  - id: T017
+    status: pass
+    slice: S5
+    commit: 9b3291000b256b943dbba806f2a339b903ba2898
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S5
+  - id: T018
+    status: pass
+    slice: S5
+    commit: b32547fa2584fa0b5cb7f2753df422a132154d60
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S5
+  - id: T019
+    status: pass
+    slice: S5
+    commit: 4f1d78dc6b5ff67da3396bb9c2d1991a01caf16e
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S5
+  - id: T020
+    status: pass
+    slice: S6
+    commit: e2d0b5a702825f868acecb049a301e0aeb49b3f4
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S6
+  - id: T021
+    status: pass
+    slice: S6
+    commit: 59e2b912cc23d959923ea9afbee250631a951afd
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S6
+  - id: T022
+    status: pass
+    slice: S6
+    commit: 759450f757ee8d06909e766b6133dae457f4e411
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S6
+  - id: T023
+    status: pass
+    slice: S7
+    commit: dd4ce20b7724d84bef2c405d359b8745f6c4b207
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S6
+  - id: T024
+    status: pass
+    slice: S7
+    commit: 7b3f441f6dbe6fb7d34375f21f7e93444061739c
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S7
+  - id: T025
+    status: pass
+    slice: S7
+    commit: e1c0879f490afe9bc1a21093955de2bd7bedd4a1
+    quality: pass
+    standards: pass
+    review: pass
+    branch: ralph/021-personal-agent-mvp/S7
