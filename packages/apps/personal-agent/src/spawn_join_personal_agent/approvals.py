@@ -35,15 +35,20 @@ Decision = Literal["pending", "approved", "rejected"]
 DEFAULT_GATED_TOOLS: tuple[str, ...] = ("write_file", "edit_file", "delete")
 
 
-def default_gated_tool_policy() -> Mapping[str, bool]:
-    """返回默认的写操作审批策略。
+def default_gated_tool_policy(
+    auto_approve: Sequence[str] = (),
+) -> Mapping[str, bool]:
+    """返回默认的写操作审批策略，并扣除显式放宽的工具。
 
     所有会修改工作区的内置工具默认暂停；``memory_write`` 由
     ``MemoryStore`` 自身校验，不在本策略中。MCP 工具由 MCP 宿主在加载时
-    追加到同一策略。
+    追加到同一策略。``auto_approve`` 只移除调用方明确列出的工具。
     """
 
-    return MappingProxyType({name: True for name in DEFAULT_GATED_TOOLS})
+    approved = set(auto_approve)
+    return MappingProxyType(
+        {name: True for name in DEFAULT_GATED_TOOLS if name not in approved}
+    )
 
 
 _COLUMNS = (

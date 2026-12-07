@@ -319,6 +319,205 @@ def test_run_with_injected_bindings_smoke(
     assert "1 item(s) processed" in out
 
 
+def test_report_includes_schedules_memory_and_redacts_secrets(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    secret_sk = "sk-" + "a" * 24
+    secret_ghp = "ghp_" + "b" * 24
+    secret_pem = (
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        "MIIBprivatekeybody\n"
+        "-----END RSA PRIVATE KEY-----"
+    )
+    secret_json = '{"password": "json-hunter2"}'
+    secret_api = "api_key=api-hunter4"
+    secret_url = "https://alice:url-hunter6@example.com/path"
+    benign_url = "https://example.com?email=user@example.com"
+    secret_pg = "postgresql://user:pg-hunter7@db.example/app"
+    secret_redis = "redis://:redis-hunter10@example.com:6379/0"
+    secret_amqp = "amqp://:amqp-hunter11@example.com/vhost"
+    secret_key = "secret_key=secret-hunter8"
+    secret_pat = "github_pat_" + "c" * 24
+    secret_quoted = 'password="correct horse battery staple"'
+    benign = "basic configuration is safe"
+    with WorkStore(root / "data" / "work.db") as store:
+        completed = store.accept("完成", idempotency_key="report-ok")
+        store.mark(completed.id, WorkStatus.RUNNING, increment_attempt=True)
+        store.mark(
+            completed.id,
+            WorkStatus.COMPLETED,
+            result_summary=(
+                f"done {benign} {benign_url} {secret_sk} {secret_ghp} "
+                f"{secret_pem} {secret_json} {secret_api} {secret_url} "
+                f"{secret_pg} {secret_redis} {secret_amqp} {secret_key} "
+                f"{secret_pat} {secret_quoted}"
+            ),
+        )
+        failed = store.accept("失败", idempotency_key="report-fail")
+        store.mark(failed.id, WorkStatus.RUNNING, increment_attempt=True)
+        store.mark(
+            failed.id,
+            WorkStatus.FAILED,
+            failure_category="timeout",
+            result_summary=secret_ghp,
+        )
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        plan = schedules.add(
+            "报告计划",
+            kind=ScheduleKind.EVERY,
+            series_key="report-plan",
+            every_seconds=3600,
+            timezone="UTC",
+            now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        schedules.record_result(
+            plan.id,
+            status="error",
+            result=f"plan {secret_ghp} {secret_pem}",
+            error=f"password=hunter2 {secret_json}",
+            when=datetime(2026, 1, 1, 1, tzinfo=UTC),
+        )
+    MemoryStore(root / "workspace" / "memory").write(
+        "user", "Report note", "a normal note"
+    )
+
+    assert main(_argv(root, "report")) == 0
+    out = capsys.readouterr().out
+    assert "attempts=1" in out
+    assert "category=timeout" in out
+    assert "[scheduled]" in out and "next=" in out and "last=error" in out
+    assert "skipped=0" in out
+    assert "[memory] 1 note(s)" in out
+    assert "report: 2 item(s)" in out
+    assert secret_sk not in out
+    assert secret_ghp not in out
+    assert secret_pem not in out
+    assert "MIIBprivatekeybody" not in out
+    assert "-----BEGIN RSA PRIVATE KEY-----" not in out
+    assert "MIIB" not in out
+    assert "json-hunter2" not in out
+    assert "api-hunter4" not in out
+    assert "url-hunter6" not in out
+    assert benign_url in out
+    assert "pg-hunter7" not in out
+    assert "redis-hunter10" not in out
+    assert "amqp-hunter11" not in out
+    assert "secret-hunter8" not in out
+    assert secret_pat not in out
+    assert "correct horse battery staple" not in out
+    assert "hunter2" not in out
+    assert benign in out
+    assert "[redacted]" in out
+
+    assert main(_argv(root, "report", "--status", "failed")) == 0
+    out = capsys.readouterr().out
+    assert "category=timeout" in out
+    assert f"completed {completed.id}" not in out
+    assert "[scheduled]" in out and "[memory] 1 note(s)" in out
+
+
+@pytest.mark.parametrize(
+    ("header", "secret"),
+    [
+        ("Authorization: Bearer bearer-hunter5", "bearer-hunter5"),
+        ("Authorization: Token token-hunter12", "token-hunter12"),
+        ("Authorization: JWT jwt-hunter13", "jwt-hunter13"),
+        (
+            "Authorization: AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/20260101 "
+            "Signature=aws-signature-hunter14",
+            "aws-signature-hunter14",
+        ),
+        ("Authorization: Digest digest-hunter16", "digest-hunter16"),
+        ("Authorization: ApiKey api-hunter17", "api-hunter17"),
+        ("Authorization: Custom custom-hunter18", "custom-hunter18"),
+        ("Proxy-Authorization: Token proxy-hunter15", "proxy-hunter15"),
+    ],
+)
+def test_report_redacts_authorization_schemes(
+    tmp_path: Path, capsys: CaptureFixture[str], header: str, secret: str
+) -> None:
+    root = _root(tmp_path)
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.accept("auth", idempotency_key="report-auth")
+        store.mark(item.id, WorkStatus.RUNNING, increment_attempt=True)
+        store.mark(item.id, WorkStatus.COMPLETED, result_summary=header)
+    assert main(_argv(root, "report")) == 0
+    out = capsys.readouterr().out
+    assert secret not in out
+    assert "[redacted]" in out
+
+
+def test_report_redacts_truncated_pem(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    long_pem = (
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        + "MIIB"
+        + "x" * 400
+        + "\n"
+        + "-----END RSA PRIVATE KEY-----"
+    )
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.accept("pem", idempotency_key="report-pem")
+        store.mark(item.id, WorkStatus.RUNNING, increment_attempt=True)
+        store.mark(
+            item.id,
+            WorkStatus.COMPLETED,
+            result_summary=("prefix " + long_pem)[:200],
+        )
+    assert main(_argv(root, "report")) == 0
+    out = capsys.readouterr().out
+    assert "-----BEGIN RSA PRIVATE KEY-----" not in out
+    assert "MIIB" not in out
+    assert "[redacted]" in out
+
+
+@pytest.mark.parametrize(
+    ("summary", "secret"),
+    [
+        ("password: | # comment\n  comment-hunter", "comment-hunter"),
+        ("password: |2\n  indent-hunter", "indent-hunter"),
+        (
+            "password: |\n  first-hunter\n\n  second-hunter",
+            "second-hunter",
+        ),
+        ("password: >\n  folded-hunter", "folded-hunter"),
+    ],
+)
+def test_report_redacts_yaml_block_scalar_variants(
+    tmp_path: Path, capsys: CaptureFixture[str], summary: str, secret: str
+) -> None:
+    root = _root(tmp_path)
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.accept("yaml", idempotency_key="report-yaml")
+        store.mark(item.id, WorkStatus.RUNNING, increment_attempt=True)
+        store.mark(item.id, WorkStatus.COMPLETED, result_summary=summary)
+    assert main(_argv(root, "report")) == 0
+    out = capsys.readouterr().out
+    assert secret not in out
+    assert "[redacted]" in out
+
+
+def test_report_rejects_junction_memory_root(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    workspace = root / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside-report-memory"
+    outside.mkdir()
+    if not _link_dir(workspace / "memory", outside):
+        pytest.skip("directory links are not available on this host")
+
+    assert main(_argv(root, "report")) == 1
+    err = capsys.readouterr().err
+    assert "memory root" in err
+    assert not (outside / "topics").exists()
+    assert not (outside / "versions").exists()
+
+
 def test_run_processes_due_schedule_and_records_result(
     tmp_path: Path,
     make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
@@ -387,9 +586,11 @@ def test_schedule_cli_round_trip(tmp_path: Path, capsys: CaptureFixture[str]) ->
 
     assert main(_argv(root, "schedule", "show", schedule_id)) == 0
     out = capsys.readouterr().out
+    assert "series_key=weekly" in out
     assert "timezone=Asia/Shanghai" in out
     assert "cron=0 9 * * 1" in out
     assert "deadline=30" in out
+    assert "created=" in out and "updated=" in out
 
     assert main(_argv(root, "schedule", "pause", schedule_id)) == 0
     assert main(_argv(root, "schedule", "pause", schedule_id)) == 0
@@ -519,6 +720,135 @@ def test_schedule_cli_rejects_invalid_plan_and_duplicate_key(
         == 1
     )
     assert "schedule_duplicate" in capsys.readouterr().err
+
+
+def test_schedule_cli_rejects_empty_key_and_completed_at_resume(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "empty",
+                "--every",
+                "60",
+                "--tz",
+                "UTC",
+                "--key",
+                "",
+            )
+        )
+        == 1
+    )
+    assert "schedule_invalid" in capsys.readouterr().err
+
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        plan = schedules.add(
+            "once",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time="2099-01-01T00:00:00+00:00",
+            timezone="UTC",
+            now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        schedules.advance(plan.id, next_run_at=None, enabled=False)
+    assert main(_argv(root, "schedule", "resume", plan.id)) == 1
+    assert "schedule_invalid" in capsys.readouterr().err
+
+
+def test_accept_rejects_extreme_due_stably(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    assert (
+        main(
+            _argv(
+                root,
+                "accept",
+                "extreme",
+                "--key",
+                "extreme",
+                "--due",
+                "9999-12-31T23:59:59-23:59",
+            )
+        )
+        == 1
+    )
+    assert "--due" in capsys.readouterr().err
+
+
+def test_due_listing_redacts_secret_goal(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    secret = "sk-" + "d" * 24
+    assert main(_argv(root, "accept", f"goal {secret}", "--key", "secret-goal")) == 0
+    capsys.readouterr()
+    assert main(_argv(root, "due")) == 0
+    out = capsys.readouterr().out
+    assert secret not in out
+    assert "[redacted]" in out
+
+
+def test_schedule_show_and_list_redact_fields(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    secret_sk = "sk-" + "e" * 24
+    secret_ghp = "ghp_" + "f" * 24
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        plan = schedules.add(
+            f"goal {secret_sk}",
+            kind=ScheduleKind.EVERY,
+            series_key="redacted-plan",
+            every_seconds=3600,
+            timezone="UTC",
+            now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        schedules.record_result(
+            plan.id,
+            status="error",
+            result=f"result {secret_ghp}",
+            error=f"error {secret_sk}",
+            when=datetime(2026, 1, 1, 1, tzinfo=UTC),
+        )
+    assert main(_argv(root, "schedule", "show", plan.id)) == 0
+    show_out = capsys.readouterr().out
+    assert secret_sk not in show_out
+    assert secret_ghp not in show_out
+    assert "[redacted]" in show_out
+    assert main(_argv(root, "schedule", "list", "--all")) == 0
+    list_out = capsys.readouterr().out
+    assert secret_sk not in list_out
+    assert "[redacted]" in list_out
+
+
+def test_accept_normalizes_due_to_utc(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    assert (
+        main(
+            _argv(
+                root,
+                "accept",
+                "due",
+                "--key",
+                "due-key",
+                "--due",
+                "2026-12-07T09:00:00+08:00",
+            )
+        )
+        == 0
+    )
+    capsys.readouterr()
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("due-key")
+    assert item is not None
+    assert item.due_at == "2026-12-07T01:00:00+00:00"
 
 
 def test_schedule_cli_missing_show_pause_and_remove_behavior(
@@ -958,6 +1288,72 @@ def test_chat_inline_reject_does_not_execute(
         assert item is not None
         assert item.status is WorkStatus.FAILED
         assert item.failure_category == "rejected"
+
+
+def test_chat_auto_approve_tool_executes_only_named_tool(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="done")])
+    )
+    _feed_input(monkeypatch, ["write a note", "/exit"])
+
+    assert (
+        main(
+            _argv(
+                root,
+                "chat",
+                "--thread",
+                "t-auto-approve",
+                "--auto-approve-tool",
+                "write_file",
+            ),
+            bindings=bindings,
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "auto-approve: write_file" in out
+    assert "approval required" not in out
+    assert (root / "workspace" / "notes.txt").read_text(encoding="utf-8") == "note"
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-auto-approve:1")
+        assert item is not None
+        assert item.status is WorkStatus.COMPLETED
+
+
+def test_chat_auto_approve_other_tool_keeps_write_file_gated(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="done")])
+    )
+    _feed_input(monkeypatch, ["write a note", "r", "/exit"])
+
+    assert (
+        main(
+            _argv(
+                root, "chat", "--thread", "t-auto-other", "--auto-approve-tool", "other"
+            ),
+            bindings=bindings,
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "auto-approve: none" in out
+    assert "rejected" in out
+    assert not (root / "workspace" / "notes.txt").exists()
 
 
 def test_chat_pending_approval_survives_restart(

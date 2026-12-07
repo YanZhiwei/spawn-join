@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import signal
 import sys
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -58,10 +59,69 @@ from .work.store import WorkStore
 
 _DEFAULT_ROOT = default_data_dir()
 
-# v1 审批策略：对工作区内的写入操作要求人工批准。
-_GATED_TOOLS: dict[str, bool] = {"write_file": True}
-
 _SUMMARY_LIMIT = 200
+
+_SECRET_NAME = (
+    r"[a-z0-9_.-]*(?:password|passwd|token|secret|"
+    r"api[_-]?key|access[_-]?key|apikey|authorization|"
+    r"secret[_-]?key|private[_-]?key|signing[_-]?key|"
+    r"encryption[_-]?key|session[_-]?key|client[_-]?secret|"
+    r"access[_-]?token|refresh[_-]?token)"
+)
+
+_SECRET_PATTERNS = (
+    (
+        re.compile(
+            r"(?is)-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----"
+            r".*?-----END [A-Z0-9 ]*(?:PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----"
+        ),
+        "[redacted]",
+    ),
+    (
+        # 运行时可能把摘要截断到 200 字符，END 行可能已丢失。
+        re.compile(
+            r"(?is)-----BEGIN [A-Z0-9 ]*"
+            r"(?:PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----.*$"
+        ),
+        "[redacted]",
+    ),
+    (
+        re.compile(
+            r"(?i)(?<![a-z0-9])"
+            r"(?:sk-[a-z0-9_-]{20,}|ghp_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}"
+            r"|xox[baprs]-[a-z0-9-]{10,}|AKIA[0-9A-Z]{16})"
+        ),
+        "[redacted]",
+    ),
+    (
+        re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s@?#]+@"),
+        r"\1[redacted]@",
+    ),
+    (
+        re.compile(r"(?im)\b((?:proxy-)?authorization[ \t]*[:=][ \t]*)[^\r\n]*"),
+        r"\1[redacted]",
+    ),
+    (
+        # 块标量可能带注释、缩进指示符或空行；失败关闭到字段末尾。
+        re.compile(rf"(?is)([\"']?{_SECRET_NAME}[\"']?[ \t]*[:=][ \t]*[|>]).*$"),
+        r"\1 [redacted]",
+    ),
+    (
+        re.compile(
+            rf"""(?ix)(["']?{_SECRET_NAME}["']?\s*[:=]\s*)"""
+            r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;}]+)"""
+        ),
+        r"\1[redacted]",
+    ),
+)
+
+
+def _redact(text: str) -> str:
+    """遮蔽报告中常见的凭据形态；报告不是秘密的持久化通道。"""
+
+    for pattern, replacement in _SECRET_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -77,6 +137,27 @@ def _write(text: str, *, error: bool = False) -> None:
 
     stream = sys.stderr if error else sys.stdout
     stream.write(text if text.endswith("\n") else text + "\n")
+
+
+def _announce_auto_approve(tools: tuple[str, ...]) -> None:
+    """启动时打印实际放宽的 gated 工具列表。"""
+
+    _write("auto-approve: " + (", ".join(tools) if tools else "none"))
+
+
+def _add_policy_arguments(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--auto-approve-tool",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Relax approval for one named tool; repeatable",
+    )
+    command.add_argument(
+        "--no-auto-memory",
+        action="store_true",
+        help="Disable automatic memory writes for this invocation",
+    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -133,6 +214,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="worker",
         help="Catalog entry used for the worker purpose",
     )
+    _add_policy_arguments(run)
 
     serve = subparsers.add_parser("serve", help="Run the continuous work loop")
     serve.add_argument(
@@ -169,6 +251,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Stop after N cycles (smoke/testing bound; default runs until stopped)",
     )
+    _add_policy_arguments(serve)
 
     chat = subparsers.add_parser("chat", help="Start or resume a conversation")
     chat.add_argument(
@@ -186,6 +269,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="worker",
         help="Catalog entry used for the worker purpose",
     )
+    _add_policy_arguments(chat)
 
     memory = subparsers.add_parser("memory", help="Inspect workspace memory")
     memory_sub = memory.add_subparsers(dest="memory_command", required=True)
@@ -279,11 +363,14 @@ def _app_config(args: argparse.Namespace) -> AppConfig:
     if model_catalog is None:
         model_catalog = args.root / "model.yaml"
     mcp_path = args.root / "mcp.json"
+    auto_approve = tuple(getattr(args, "auto_approve_tool", ()) or ())
     return AppConfig(
         data_dir=args.root / "data",
         workspace_root=args.root / "workspace",
         model_catalog_path=model_catalog,
         mcp_config_path=mcp_path if mcp_path.is_file() else None,
+        auto_memory=not bool(getattr(args, "no_auto_memory", False)),
+        auto_approve_tools=auto_approve,
     )
 
 
@@ -310,23 +397,34 @@ def _catalog_bindings(config: AppConfig, args: argparse.Namespace) -> ModelBindi
 def _describe(item: WorkItem) -> str:
     """为工作项生成一行稳定、不含秘密的状态描述。"""
 
+    summary = _redact(item.result_summary or "")
     if item.status is WorkStatus.COMPLETED:
-        return f"completed {item.id}: {item.result_summary or ''}"
+        return f"completed {item.id} attempts={item.attempts}: {summary}"
     if item.status is WorkStatus.FAILED:
-        return f"failed {item.id}: {item.failure_category or 'error'}"
+        category = _redact(item.failure_category or "error")
+        return (
+            f"failed {item.id} attempts={item.attempts} category={category}: {summary}"
+        )
     if item.status is WorkStatus.WAITING_APPROVAL:
-        return f"waiting_approval {item.id}: needs human decision"
-    return f"{item.status.value} {item.id}: {item.goal[:60]}"
+        return (
+            f"waiting_approval {item.id} attempts={item.attempts}: needs human decision"
+        )
+    return (
+        f"{item.status.value} {item.id} attempts={item.attempts}: "
+        f"{_redact(item.goal)[:60]}"
+    )
 
 
 def _accept(config: AppConfig, args: argparse.Namespace) -> int:
     due_at: str | None = None
     if args.due is not None:
         try:
-            datetime.fromisoformat(str(args.due))
-        except ValueError as exc:
+            parsed_due = datetime.fromisoformat(str(args.due))
+            if parsed_due.tzinfo is None:
+                parsed_due = parsed_due.replace(tzinfo=UTC)
+            due_at = parsed_due.astimezone(UTC).isoformat()
+        except (ValueError, OverflowError) as exc:
             raise HostError("--due: must be an ISO-8601 datetime") from exc
-        due_at = str(args.due)
     key = str(args.key) if args.key else uuid.uuid4().hex
     with WorkStore(config.data_dir / "work.db") as store:
         item = store.accept(str(args.goal), idempotency_key=key, due_at=due_at)
@@ -339,7 +437,7 @@ def _due(config: AppConfig) -> int:
         items = store.pending_recovery()
     for item in items:
         due = item.due_at or "-"
-        _write(f"[{item.status.value}] {item.id} due={due} {item.goal[:60]}")
+        _write(f"[{item.status.value}] {item.id} due={due} {_redact(item.goal)[:60]}")
     _write(f"due: {len(items)} unfinished item(s)")
     return 0
 
@@ -374,7 +472,7 @@ def _schedule_line(item: Schedule) -> str:
     return (
         f"{item.id} kind={item.kind.value} next={item.next_run_at or '-'} "
         f"enabled={int(item.enabled)} last={item.last_status or '-'} "
-        f"skipped={item.skipped_count} goal={item.goal}"
+        f"skipped={item.skipped_count} goal={_redact(item.goal)}"
     )
 
 
@@ -386,15 +484,16 @@ def _schedule_detail(item: Schedule) -> list[str]:
     else:
         timing = f"cron={item.cron_expr}"
     return [
-        f"id={item.id}",
-        f"kind={item.kind.value} goal={item.goal}",
+        f"id={item.id} series_key={item.series_key}",
+        f"kind={item.kind.value} goal={_redact(item.goal)}",
         f"timezone={item.timezone} {timing}",
         f"anchor={item.anchor_at} next={item.next_run_at or '-'}",
         f"enabled={int(item.enabled)} skipped={item.skipped_count}",
         f"deadline={item.deadline_seconds if item.deadline_seconds is not None else '-'}",
+        f"created={item.created_at} updated={item.updated_at}",
         f"last_run={item.last_run_at or '-'} last_status={item.last_status or '-'}",
-        f"last_error={item.last_error or '-'}",
-        f"last_result={item.last_result or '-'}",
+        f"last_error={_redact(item.last_error or '-')}",
+        f"last_result={_redact(item.last_result or '-')}",
     ]
 
 
@@ -407,7 +506,7 @@ def _schedule_add(store: ScheduleStore, args: argparse.Namespace) -> int:
     item = store.add(
         str(args.goal),
         kind=kind,
-        series_key=str(args.key) if args.key else uuid.uuid4().hex,
+        series_key=(str(args.key) if args.key is not None else uuid.uuid4().hex),
         at_time=args.at,
         every_seconds=args.every_seconds,
         cron_expr=args.cron_expr,
@@ -510,8 +609,16 @@ def _memory(root: Path, args: argparse.Namespace) -> int:
 
 
 def _report(config: AppConfig, args: argparse.Namespace) -> int:
-    with WorkStore(config.data_dir / "work.db") as store:
+    with (
+        WorkStore(config.data_dir / "work.db") as store,
+        ScheduleStore(config.data_dir / "schedules.db") as schedules,
+    ):
         items = store.list_all()
+        plans = schedules.list_all()
+    memory_root = _workspace_path(
+        config.workspace_root, config.workspace_root / "memory", "memory root"
+    )
+    notes = MemoryStore(memory_root).list_notes()
     status = str(args.status) if args.status else None
     shown = 0
     for item in items:
@@ -519,6 +626,20 @@ def _report(config: AppConfig, args: argparse.Namespace) -> int:
             continue
         _write(_describe(item))
         shown += 1
+    for plan in plans:
+        if plan.kind.value == "at":
+            timing = f"at={plan.at_time}"
+        elif plan.kind.value == "every":
+            timing = f"every={plan.every_seconds}"
+        else:
+            timing = f"cron={plan.cron_expr}"
+        _write(
+            f"[scheduled] {plan.id} kind={plan.kind.value} {timing} "
+            f"next={plan.next_run_at or '-'} last={plan.last_status or '-'} "
+            f"error={_redact(plan.last_error or '-')} "
+            f"skipped={plan.skipped_count} goal={_redact(plan.goal)[:60]}"
+        )
+    _write(f"[memory] {len(notes)} note(s)")
     _write(f"report: {shown} item(s)")
     return 0
 
@@ -608,10 +729,9 @@ async def _run(
         schedule_service = ScheduleService(schedules, store)
         scheduler = _make_scheduler(store, args, schedule_service)
         requeued = await scheduler.recover_interrupted()
-        session = await open_host_session(
-            config, models=models, interrupt_on=_GATED_TOOLS
-        )
+        session = await open_host_session(config, models=models, interrupt_on=None)
         try:
+            _announce_auto_approve(session.auto_approved_tools)
             outcomes = await scheduler.run_due(
                 lambda item: _execute_work_item(session, store, book, item)
             )
@@ -650,10 +770,9 @@ async def _serve(
         schedule_service = ScheduleService(schedules, store)
         scheduler = _make_scheduler(store, args, schedule_service)
         requeued = await scheduler.recover_interrupted()
-        session = await open_host_session(
-            config, models=models, interrupt_on=_GATED_TOOLS
-        )
+        session = await open_host_session(config, models=models, interrupt_on=None)
         try:
+            _announce_auto_approve(session.auto_approved_tools)
             while not stop.is_set():
                 outcomes = await scheduler.run_due(
                     lambda item: _execute_work_item(session, store, book, item)
@@ -735,9 +854,7 @@ async def _approve(
             return 0
         if bindings is None:
             raise HostError("approve: model bindings are required for approval resume")
-        session = await open_host_session(
-            config, models=bindings, interrupt_on=_GATED_TOOLS
-        )
+        session = await open_host_session(config, models=bindings, interrupt_on=None)
         try:
             outcome = await _drive_to_outcome(
                 session,
@@ -971,10 +1088,9 @@ async def _chat(
         WorkStore(config.data_dir / "work.db") as store,
         ApprovalBook(config.data_dir / "approvals.db") as book,
     ):
-        session = await open_host_session(
-            config, models=models, interrupt_on=_GATED_TOOLS
-        )
+        session = await open_host_session(config, models=models, interrupt_on=None)
         try:
+            _announce_auto_approve(session.auto_approved_tools)
             _write(f"chat: thread={thread_id}")
             if not await _resolve_thread_approvals(
                 session, store, book, thread_id, state

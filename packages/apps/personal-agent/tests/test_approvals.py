@@ -96,6 +96,11 @@ def test_default_gated_tool_policy_covers_workspace_mutations() -> None:
         "delete": True,
     }
     assert default_gated_tool_policy() == policy
+    assert "memory_write" not in policy
+    assert default_gated_tool_policy(("write_file",)) == {
+        "edit_file": True,
+        "delete": True,
+    }
 
     with pytest.raises(TypeError):
         cast(dict[str, bool], policy)["write_file"] = False

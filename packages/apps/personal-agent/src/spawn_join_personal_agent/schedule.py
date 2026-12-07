@@ -541,8 +541,20 @@ class ScheduleStore:
         return self._set_enabled(schedule_id, False)
 
     def resume(self, schedule_id: str) -> Schedule:
-        """恢复计划；保留 next_run_at，让 tick 按漏跑策略处理。"""
+        """恢复计划；保留 next_run_at，让 tick 按漏跑策略处理。
 
+        已完成的 ``at`` 计划没有下一次运行，resume 返回稳定错误而不是留下
+        一个看似启用却永不运行的记录。
+        """
+
+        current = self.get(schedule_id)
+        if current is None:
+            raise _category("schedule_invalid", f"not found: {schedule_id}")
+        if current.kind is ScheduleKind.AT and current.next_run_at is None:
+            raise _category(
+                "schedule_invalid",
+                f"at plan already completed; add a new plan: {schedule_id}",
+            )
         return self._set_enabled(schedule_id, True)
 
     def remove(self, schedule_id: str) -> bool:
