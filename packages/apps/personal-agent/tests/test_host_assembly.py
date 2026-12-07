@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from langchain_core.messages import HumanMessage
+from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from spawn_join_agent_deepagents import ModelBindings
-from spawn_join_personal_agent import AppConfig, HostSession
+from spawn_join_agent_deepagents import (
+    MemoryConfiguration,
+    ModelBindings,
+    SkillsConfiguration,
+)
+from spawn_join_personal_agent import AppConfig, HostConfigError, HostSession
 from spawn_join_personal_agent.host import (
     open_host_session,
     strict_msgpack_serializer,
@@ -103,6 +109,138 @@ def test_interrupt_on_mapping_is_passed_through(
         await session.aclose()
 
         assert session.spec.interrupt_on == {"write_file": True}
+
+    asyncio.run(scenario())
+
+
+def test_default_gated_policy_and_optional_seams(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        def _echo(text: str) -> str:
+            return text
+
+        echo = StructuredTool.from_function(
+            _echo,
+            name="echo",
+            description="Echo text back.",
+        )
+        memory = MemoryConfiguration(sources=("/memory/MEMORY.md",))
+        skills = SkillsConfiguration(sources=("/skills",))
+        session = await open_host_session(
+            host_config,
+            models=host_models,
+            tools=(echo,),
+            memory=memory,
+            skills=skills,
+            system_prompt="Prefer memory_write for durable notes.",
+        )
+        try:
+            assert dict(session.spec.interrupt_on or {}) == {
+                "write_file": True,
+                "edit_file": True,
+                "delete": True,
+            }
+            assert session.spec.tools == (echo,)
+            assert session.spec.memory is memory
+            assert session.spec.skills is skills
+            assert session.spec.system_prompt == (
+                "Prefer memory_write for durable notes."
+            )
+            assert session.assembly.report.context.memory_source_count == 1
+            assert session.assembly.report.context.skills_source_count == 1
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_default_optional_seams_remain_empty(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        session = await _open_session(host_config, host_models)
+        try:
+            assert session.spec.tools == ()
+            assert session.spec.memory is None
+            assert session.spec.skills is None
+            assert session.spec.system_prompt is None
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_raw_memory_and_skills_sequences_are_normalized(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        session = await open_host_session(
+            host_config,
+            models=host_models,
+            memory=("/memory/MEMORY.md",),
+            skills=["/skills"],
+        )
+        try:
+            memory = session.spec.memory
+            skills = session.spec.skills
+            assert isinstance(memory, MemoryConfiguration)
+            assert tuple(memory.sources) == ("/memory/MEMORY.md",)
+            assert isinstance(skills, SkillsConfiguration)
+            assert tuple(skills.sources) == ("/skills",)
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_invalid_memory_and_skills_sources_raise_config_error(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        with pytest.raises(HostConfigError, match="memory"):
+            await open_host_session(
+                host_config,
+                models=host_models,
+                memory="/memory/MEMORY.md",
+            )
+        with pytest.raises(HostConfigError, match="skills"):
+            await open_host_session(host_config, models=host_models, skills="/skills")
+        with pytest.raises(HostConfigError, match="memory"):
+            await open_host_session(host_config, models=host_models, memory=())
+        with pytest.raises(HostConfigError, match="memory"):
+            await open_host_session(host_config, models=host_models, memory=(" ",))
+        with pytest.raises(HostConfigError, match="memory"):
+            await open_host_session(
+                host_config,
+                models=host_models,
+                memory=("/a", "/a"),
+            )
+        with pytest.raises(HostConfigError, match="skills"):
+            await open_host_session(host_config, models=host_models, skills=())
+        with pytest.raises(HostConfigError, match="skills"):
+            await open_host_session(host_config, models=host_models, skills=(" ",))
+        with pytest.raises(HostConfigError, match="skills"):
+            await open_host_session(
+                host_config,
+                models=host_models,
+                skills=("/s", "/s"),
+            )
+
+    asyncio.run(scenario())
+
+
+def test_explicit_empty_interrupt_mapping_disables_gating(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        session = await open_host_session(
+            host_config, models=host_models, interrupt_on={}
+        )
+        try:
+            assert dict(session.spec.interrupt_on or {}) == {}
+        finally:
+            await session.aclose()
 
     asyncio.run(scenario())
 

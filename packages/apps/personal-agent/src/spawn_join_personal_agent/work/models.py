@@ -70,6 +70,9 @@ class WorkItem:
         result_summary: 可选的人类可读完成摘要。
         failure_category: 可选的稳定失败类别（如 timeout）。
         thread_id: 与本工作项关联的可选 checkpointer thread。
+        schedule_id: 产生本 occurrence 的循环计划 id；手工工作项为 None。
+        occurrence_index: 从 1 开始的 occurrence 序号；手工工作项为 None。
+        scheduled_for: 该 occurrence 的计划时间（UTC ISO）；手工工作项为 None。
     """
 
     id: str
@@ -84,3 +87,6 @@ class WorkItem:
     result_summary: str | None = None
     failure_category: str | None = None
     thread_id: str | None = None
+    schedule_id: str | None = None
+    occurrence_index: int | None = None
+    scheduled_for: str | None = None

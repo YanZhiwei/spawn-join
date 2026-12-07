@@ -30,3 +30,19 @@ class HostSchedulingError(HostError):
 
 class HostApprovalError(HostError):
     """审批记账或恢复执行失败。"""
+
+
+class HostMemoryError(HostError):
+    """文件型记忆的布局、版本或路径失败。"""
+
+
+class HostRecurringScheduleError(HostError):
+    """循环计划定义、时区解析或 occurrence 计算失败。
+
+    与 ``HostSchedulingError``（工作项调度器的并发/期限约束）区分：
+    前者拥有用户创建的 ``at``/``every``/``cron`` 计划，后者拥有调度循环。
+    """
+
+
+class HostMcpError(HostError):
+    """MCP 配置、加载、工具选择或生命周期失败。"""

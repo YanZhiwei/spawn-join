@@ -56,7 +56,7 @@
         "spawn-join-agent-work",
         "spawn-join-llm-provider-langchain"
       ],
-      "external": ["langgraph-checkpoint-sqlite"]
+      "external": ["croniter", "langgraph-checkpoint-sqlite", "tzlocal"]
     }
   }
 }

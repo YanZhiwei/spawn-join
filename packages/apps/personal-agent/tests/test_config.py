@@ -76,6 +76,75 @@ def test_accepts_valid_configuration(tmp_path: Path) -> None:
 
     assert config.max_concurrency == 2
     assert config.work_deadline_seconds is None
+    assert config.mcp_config_path is None
+    assert config.auto_memory is True
+    assert config.auto_approve_tools == ()
+    assert config.memory_root == tmp_path / "workspace" / "memory"
+    assert config.skills_root == tmp_path / "workspace" / "skills"
+
+
+def test_accepts_mcp_config_and_auto_approve_tools(tmp_path: Path) -> None:
+    mcp = tmp_path / "mcp.json"
+    mcp.write_text('{"mcpServers": {}}', encoding="utf-8")
+    config = AppConfig(
+        data_dir=tmp_path / "data",
+        workspace_root=tmp_path / "workspace",
+        model_catalog_path=_write_catalog(tmp_path),
+        mcp_config_path=mcp,
+        auto_memory=False,
+        auto_approve_tools=("read_file",),
+    )
+
+    assert config.mcp_config_path == mcp
+    assert config.auto_memory is False
+    assert config.auto_approve_tools == ("read_file",)
+
+
+def test_rejects_missing_mcp_config(tmp_path: Path) -> None:
+    with pytest.raises(HostConfigError, match="mcp_config_path"):
+        AppConfig(
+            data_dir=tmp_path / "data",
+            workspace_root=tmp_path / "workspace",
+            model_catalog_path=_write_catalog(tmp_path),
+            mcp_config_path=tmp_path / "missing.json",
+        )
+
+
+def test_rejects_non_path_mcp_config(tmp_path: Path) -> None:
+    with pytest.raises(HostConfigError, match="mcp_config_path"):
+        AppConfig(
+            data_dir=tmp_path / "data",
+            workspace_root=tmp_path / "workspace",
+            model_catalog_path=_write_catalog(tmp_path),
+            mcp_config_path=str(tmp_path / "mcp.json"),  # type: ignore[arg-type]
+        )
+
+
+def test_rejects_non_bool_auto_memory(tmp_path: Path) -> None:
+    with pytest.raises(HostConfigError, match="auto_memory"):
+        AppConfig(
+            data_dir=tmp_path / "data",
+            workspace_root=tmp_path / "workspace",
+            model_catalog_path=_write_catalog(tmp_path),
+            auto_memory=1,  # type: ignore[arg-type]
+        )
+
+
+def test_rejects_invalid_auto_approve_tools(tmp_path: Path) -> None:
+    with pytest.raises(HostConfigError, match="auto_approve_tools"):
+        AppConfig(
+            data_dir=tmp_path / "data",
+            workspace_root=tmp_path / "workspace",
+            model_catalog_path=_write_catalog(tmp_path),
+            auto_approve_tools=("",),  # type: ignore[arg-type]
+        )
+    with pytest.raises(HostConfigError, match="duplicate"):
+        AppConfig(
+            data_dir=tmp_path / "data",
+            workspace_root=tmp_path / "workspace",
+            model_catalog_path=_write_catalog(tmp_path),
+            auto_approve_tools=("read_file", "read_file"),
+        )
 
 
 def test_rejects_missing_model_catalog(tmp_path: Path) -> None:
