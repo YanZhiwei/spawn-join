@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import BaseTool
 from pytest import CaptureFixture
-from spawn_join_agent_deepagents import ModelBindings
-from spawn_join_personal_agent import WorkStatus, WorkStore, main
+from spawn_join_agent_deepagents import ModelBindings, PendingInterrupt
+from spawn_join_personal_agent import (
+    ApprovalBook,
+    WorkStatus,
+    WorkStore,
+    main,
+)
+from spawn_join_personal_agent.approvals import pause_for_approval
 from spawn_join_personal_agent.cli import _serve  # pyright: ignore[reportPrivateUsage]
 from spawn_join_personal_agent.config import AppConfig
 
@@ -27,6 +37,70 @@ def _root(tmp_path: Path) -> Path:
 
 def _argv(root: Path, *args: str) -> list[str]:
     return ["--root", str(root), *args]
+
+
+def _feed_input(monkeypatch: pytest.MonkeyPatch, values: list[str]) -> None:
+    iterator = iter(values)
+
+    def fake_input(prompt: str = "") -> str:
+        del prompt
+        try:
+            return next(iterator)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", fake_input)
+
+
+class _ScriptedModel(BaseChatModel):
+    """按脚本返回消息，达到 fail_after 后抛出稳定异常。"""
+
+    responses: list[AIMessage]
+    fail_after: int
+    calls: int = 0
+
+    @property
+    def _llm_type(self) -> str:
+        return "spawn-join-host-scripted"
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        del messages, stop, run_manager, kwargs
+        if self.calls >= self.fail_after:
+            msg = "boom"
+            raise RuntimeError(msg)
+        response = self.responses[min(self.calls, len(self.responses) - 1)]
+        self.calls += 1
+        return ChatResult(generations=[ChatGeneration(message=response)])
+
+    def bind_tools(
+        self,
+        tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool],
+        *,
+        tool_choice: Any | None = None,
+        **kwargs: Any,
+    ) -> BaseChatModel:
+        del tools, tool_choice, kwargs
+        return self
+
+
+def _write_call() -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "write_file",
+                "args": {"file_path": "/notes.txt", "content": "note"},
+                "id": "call-write-1",
+                "type": "tool_call",
+            }
+        ],
+    )
 
 
 def test_accept_then_due_and_report(
@@ -236,3 +310,284 @@ def test_serve_stops_when_event_is_set(
     stop = asyncio.Event()
     stop.set()
     assert asyncio.run(_serve(config, bindings, args, stop=stop)) == 0
+
+
+def test_chat_completes_and_persists_turn(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    _feed_input(monkeypatch, ["", "hi", "/exit"])
+    bindings = make_models(make_sequence_model([AIMessage(content="hello")]))
+
+    assert main(_argv(root, "chat", "--thread", "t-chat"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "chat: thread=t-chat" in out
+    assert "hello" in out
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-chat:1")
+        assert item is not None
+        assert item.status is WorkStatus.COMPLETED
+        assert item.thread_id == "t-chat"
+        assert item.result_summary == "hello"
+        assert store.count_by_status(WorkStatus.COMPLETED) == 1
+
+
+def test_chat_eof_and_exit_command_return_zero(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(make_sequence_model([AIMessage(content="unused")]))
+
+    _feed_input(monkeypatch, [])
+    assert main(_argv(root, "chat", "--thread", "t-eof"), bindings=bindings) == 0
+
+    _feed_input(monkeypatch, ["/exit"])
+    assert main(_argv(root, "chat", "--thread", "t-exit"), bindings=bindings) == 0
+
+    with WorkStore(root / "data" / "work.db") as store:
+        assert store.list_all() == []
+
+
+def test_chat_inline_approve_executes_action(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    _feed_input(monkeypatch, ["write a note", "a", "/exit"])
+    bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="done")])
+    )
+
+    assert main(_argv(root, "chat", "--thread", "t-approve"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "write_file" in out
+    assert "approved" in out
+    assert "done" in out
+    assert (root / "workspace" / "notes.txt").read_text(encoding="utf-8") == "note"
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-approve:1")
+        assert item is not None
+        assert item.status is WorkStatus.COMPLETED
+        assert store.count_by_status(WorkStatus.COMPLETED) == 1
+
+
+def test_chat_inline_reject_does_not_execute(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    _feed_input(monkeypatch, ["write a note", "r", "/exit"])
+    bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="not used")])
+    )
+
+    assert main(_argv(root, "chat", "--thread", "t-reject"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "rejected" in out
+    assert not (root / "workspace" / "notes.txt").exists()
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-reject:1")
+        assert item is not None
+        assert item.status is WorkStatus.FAILED
+        assert item.failure_category == "rejected"
+
+
+def test_chat_pending_approval_survives_restart(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    first_bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="done")])
+    )
+    _feed_input(monkeypatch, ["write a note"])
+    assert (
+        main(_argv(root, "chat", "--thread", "t-restart"), bindings=first_bindings) == 0
+    )
+    capsys.readouterr()
+
+    with ApprovalBook(root / "data" / "approvals.db") as book:
+        pending = book.pending()
+        assert len(pending) == 1
+        record_id = pending[0].id
+
+    assert not (root / "workspace" / "notes.txt").exists()
+
+    second_bindings = make_models(make_sequence_model([AIMessage(content="done")]))
+    _feed_input(monkeypatch, ["a", "/exit"])
+    assert (
+        main(_argv(root, "chat", "--thread", "t-restart"), bindings=second_bindings)
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "approval required" in out
+    assert "approved" in out
+    assert (root / "workspace" / "notes.txt").read_text(encoding="utf-8") == "note"
+
+    with ApprovalBook(root / "data" / "approvals.db") as book:
+        record = book.get(record_id)
+        assert record is not None
+        assert record.decision == "approved"
+
+
+def test_chat_sigint_returns_130(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(make_sequence_model([AIMessage(content="unused")]))
+
+    def interrupt(prompt: str = "") -> str:
+        del prompt
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", interrupt)
+
+    assert main(_argv(root, "chat", "--thread", "t-sigint"), bindings=bindings) == 130
+    err = capsys.readouterr().err
+    assert "chat interrupted" in err
+
+
+def test_chat_approval_resume_failure_persists_and_exits_one(
+    tmp_path: Path,
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(_ScriptedModel(responses=[_write_call()], fail_after=1))
+    _feed_input(monkeypatch, ["write a note", "a", "/exit"])
+
+    assert (
+        main(_argv(root, "chat", "--thread", "t-resume-fail"), bindings=bindings) == 1
+    )
+    captured = capsys.readouterr()
+    assert "turn failed" in captured.err
+    assert (root / "workspace" / "notes.txt").read_text(encoding="utf-8") == "note"
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-resume-fail:1")
+        assert item is not None
+        assert item.status is WorkStatus.FAILED
+        assert item.failure_category is not None
+
+
+def test_chat_initial_turn_failure_returns_one(
+    tmp_path: Path,
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(_ScriptedModel(responses=[], fail_after=0))
+    _feed_input(monkeypatch, ["fail", "/exit"])
+
+    assert main(_argv(root, "chat", "--thread", "t-fail"), bindings=bindings) == 1
+    err = capsys.readouterr().err
+    assert "turn failed" in err
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-fail:1")
+        assert item is not None
+        assert item.status is WorkStatus.FAILED
+
+
+def test_chat_stale_pending_is_closed_without_transition(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    with (
+        WorkStore(root / "data" / "work.db") as store,
+        ApprovalBook(root / "data" / "approvals.db") as book,
+    ):
+        item = store.accept(
+            "stale", idempotency_key="chat:t-stale:1", thread_id="t-stale"
+        )
+        store.mark(item.id, WorkStatus.RUNNING)
+        record = pause_for_approval(
+            store,
+            book,
+            work_item_id=item.id,
+            thread_id="t-stale",
+            interrupt=PendingInterrupt(
+                id="int-stale",
+                value={"action_requests": [{"name": "write_file", "args": {}}]},
+            ),
+        )
+        store.mark(item.id, WorkStatus.FAILED, failure_category="test")
+
+    bindings = make_models(make_sequence_model([AIMessage(content="unused")]))
+    _feed_input(monkeypatch, ["/exit"])
+    assert main(_argv(root, "chat", "--thread", "t-stale"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "closed stale approval" in out
+
+    with ApprovalBook(root / "data" / "approvals.db") as book:
+        stored = book.get(record.id)
+        assert stored is not None
+        assert stored.decision == "rejected"
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:t-stale:1")
+        assert item is not None
+        assert item.status is WorkStatus.FAILED
+        assert item.failure_category == "test"
+
+
+def test_chat_exit_at_approval_prompt_leaves_pending(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_write_call(), AIMessage(content="unused")])
+    )
+    _feed_input(monkeypatch, ["write a note", "/exit"])
+
+    assert (
+        main(_argv(root, "chat", "--thread", "t-exit-approval"), bindings=bindings) == 0
+    )
+    with ApprovalBook(root / "data" / "approvals.db") as book:
+        assert len(book.pending()) == 1
+    assert not (root / "workspace" / "notes.txt").exists()
+
+
+def test_chat_rejects_empty_thread(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(make_sequence_model([AIMessage(content="unused")]))
+
+    assert main(_argv(root, "chat", "--thread", ""), bindings=bindings) == 1
+    err = capsys.readouterr().err
+    assert "--thread" in err

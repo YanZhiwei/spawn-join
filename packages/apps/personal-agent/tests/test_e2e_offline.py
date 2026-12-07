@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from pytest import CaptureFixture
@@ -26,6 +27,19 @@ def _root(tmp_path: Path) -> Path:
 
 def _argv(root: Path, *args: str) -> list[str]:
     return ["--root", str(root), *args]
+
+
+def _feed_input(monkeypatch: pytest.MonkeyPatch, values: list[str]) -> None:
+    iterator = iter(values)
+
+    def fake_input(prompt: str = "") -> str:
+        del prompt
+        try:
+            return next(iterator)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", fake_input)
 
 
 def _write_call(file_path: str) -> AIMessage:
@@ -221,3 +235,65 @@ def test_us1_escape_write_is_confined_even_when_approved(
     assert not (tmp_path / "escape.txt").exists()
     listed = list((root / "workspace").rglob("*"))
     assert not any(entry.name == "escape.txt" for entry in listed)
+
+
+def test_us1_chat_resumes_same_thread_across_restart(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    first = make_models(make_sequence_model([AIMessage(content="first reply")]))
+    _feed_input(monkeypatch, ["hello", "/exit"])
+    assert main(_argv(root, "chat", "--thread", "demo"), bindings=first) == 0
+    capsys.readouterr()
+
+    second = make_models(make_sequence_model([AIMessage(content="second reply")]))
+    _feed_input(monkeypatch, ["again", "/exit"])
+    assert main(_argv(root, "chat", "--thread", "demo"), bindings=second) == 0
+    out = capsys.readouterr().out
+    assert "second reply" in out
+
+    with WorkStore(root / "data" / "work.db") as store:
+        first_item = store.get_by_idempotency_key("chat:demo:1")
+        second_item = store.get_by_idempotency_key("chat:demo:2")
+        assert first_item is not None
+        assert second_item is not None
+        assert first_item.status is WorkStatus.COMPLETED
+        assert second_item.status is WorkStatus.COMPLETED
+        assert first_item.thread_id == "demo"
+        assert second_item.thread_id == "demo"
+
+
+def test_us1_chat_inline_approval_executes_once(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_write_call("/notes.txt"), AIMessage(content="done")])
+    )
+    _feed_input(monkeypatch, ["write a note", "a", "/exit"])
+
+    assert (
+        main(_argv(root, "chat", "--thread", "demo-approval"), bindings=bindings) == 0
+    )
+    out = capsys.readouterr().out
+    assert "approved" in out
+    assert "done" in out
+    assert (root / "workspace" / "notes.txt").read_text(encoding="utf-8") == "note"
+
+    with WorkStore(root / "data" / "work.db") as store:
+        item = store.get_by_idempotency_key("chat:demo-approval:1")
+        assert item is not None
+        assert item.status is WorkStatus.COMPLETED
+        assert store.count_by_status(WorkStatus.COMPLETED) == 1
+
+    with ApprovalBook(root / "data" / "approvals.db") as book:
+        pending = book.pending()
+        assert pending == []
