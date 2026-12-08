@@ -43,7 +43,7 @@ from .approvals import (
 )
 from .chat import ChatTurnResult, run_chat_turn
 from .config import AppConfig, default_data_dir
-from .errors import HostError, HostMcpError
+from .errors import HostError, HostMcpError, HostRecurringScheduleError
 from .host import _workspace_path  # pyright: ignore[reportPrivateUsage]
 from .host import (
     HostSession,
@@ -51,6 +51,7 @@ from .host import (
 )
 from .mcp_host import open_mcp, report_lines, summary_line
 from .memory import MemoryStore, MemoryStoreError
+from .schedule import Schedule, ScheduleService, ScheduleStore
 from .scheduler import Scheduler
 from .work.models import WorkItem, WorkStatus
 from .work.store import WorkStore
@@ -206,6 +207,49 @@ def _build_parser() -> argparse.ArgumentParser:
     mcp_sub = mcp.add_subparsers(dest="mcp_command", required=True)
     mcp_sub.add_parser("list", help="Show safe MCP service status")
 
+    schedule = subparsers.add_parser("schedule", help="Manage recurring plans")
+    schedule_sub = schedule.add_subparsers(dest="schedule_command", required=True)
+    schedule_add = schedule_sub.add_parser("add", help="Create a recurring plan")
+    schedule_add.add_argument("goal", help="Natural-language goal for each occurrence")
+    kind = schedule_add.add_mutually_exclusive_group(required=True)
+    kind.add_argument(
+        "--at", default=None, help="One-time timezone-aware ISO-8601 time"
+    )
+    kind.add_argument(
+        "--every",
+        dest="every_seconds",
+        type=float,
+        default=None,
+        help="Fixed interval in seconds",
+    )
+    kind.add_argument(
+        "--cron", dest="cron_expr", default=None, help="5-field cron expression"
+    )
+    schedule_add.add_argument(
+        "--tz", default=None, help="IANA timezone; defaults to the local IANA zone"
+    )
+    schedule_add.add_argument(
+        "--key", default=None, help="Idempotency key; defaults to a fresh UUID"
+    )
+    schedule_add.add_argument(
+        "--deadline",
+        type=float,
+        default=None,
+        help="Optional occurrence budget in seconds",
+    )
+    schedule_list = schedule_sub.add_parser("list", help="List plans")
+    schedule_list.add_argument(
+        "--all", action="store_true", help="Include paused and completed plans"
+    )
+    for action, help_text in (
+        ("show", "Show one plan"),
+        ("pause", "Pause a plan"),
+        ("resume", "Resume a plan"),
+        ("remove", "Remove a plan"),
+    ):
+        command = schedule_sub.add_parser(action, help=help_text)
+        command.add_argument("id")
+
     report = subparsers.add_parser("report", help="Show outcomes")
     report.add_argument(
         "--status",
@@ -326,6 +370,104 @@ def _mcp(root: Path, args: argparse.Namespace) -> int:
         raise
 
 
+def _schedule_line(item: Schedule) -> str:
+    return (
+        f"{item.id} kind={item.kind.value} next={item.next_run_at or '-'} "
+        f"enabled={int(item.enabled)} last={item.last_status or '-'} "
+        f"skipped={item.skipped_count} goal={item.goal}"
+    )
+
+
+def _schedule_detail(item: Schedule) -> list[str]:
+    if item.kind.value == "at":
+        timing = f"at={item.at_time}"
+    elif item.kind.value == "every":
+        timing = f"every={item.every_seconds}"
+    else:
+        timing = f"cron={item.cron_expr}"
+    return [
+        f"id={item.id}",
+        f"kind={item.kind.value} goal={item.goal}",
+        f"timezone={item.timezone} {timing}",
+        f"anchor={item.anchor_at} next={item.next_run_at or '-'}",
+        f"enabled={int(item.enabled)} skipped={item.skipped_count}",
+        f"deadline={item.deadline_seconds if item.deadline_seconds is not None else '-'}",
+        f"last_run={item.last_run_at or '-'} last_status={item.last_status or '-'}",
+        f"last_error={item.last_error or '-'}",
+        f"last_result={item.last_result or '-'}",
+    ]
+
+
+def _schedule_add(store: ScheduleStore, args: argparse.Namespace) -> int:
+    kind = (
+        "at"
+        if args.at is not None
+        else "every" if args.every_seconds is not None else "cron"
+    )
+    item = store.add(
+        str(args.goal),
+        kind=kind,
+        series_key=str(args.key) if args.key else uuid.uuid4().hex,
+        at_time=args.at,
+        every_seconds=args.every_seconds,
+        cron_expr=args.cron_expr,
+        timezone=args.tz,
+        deadline_seconds=args.deadline,
+    )
+    _write(f"schedule: added {item.id} kind={item.kind.value} next={item.next_run_at}")
+    return 0
+
+
+def _schedule_list(store: ScheduleStore, args: argparse.Namespace) -> int:
+    items = store.list_all() if args.all else store.list_enabled()
+    if not items:
+        _write("schedule: none")
+        return 0
+    for item in items:
+        _write(_schedule_line(item))
+    _write(f"schedule: {len(items)} plan(s)")
+    return 0
+
+
+def _schedule_manage(store: ScheduleStore, action: str, schedule_id: str) -> int:
+    if action == "show":
+        item = store.get(schedule_id)
+        if item is None:
+            raise HostRecurringScheduleError(
+                f"schedule_invalid: not found: {schedule_id}"
+            )
+        for line in _schedule_detail(item):
+            _write(line)
+        return 0
+    if action == "pause":
+        item = store.pause(schedule_id)
+        _write(f"schedule: paused {item.id} enabled=0")
+        return 0
+    if action == "resume":
+        item = store.resume(schedule_id)
+        _write(f"schedule: resumed {item.id} enabled=1")
+        return 0
+    if action == "remove":
+        removed = store.remove(schedule_id)
+        _write(
+            f"schedule: removed {schedule_id}"
+            if removed
+            else f"schedule: already absent {schedule_id}"
+        )
+        return 0
+    raise HostError(f"schedule: unknown command: {action}")
+
+
+def _schedule(root: Path, args: argparse.Namespace) -> int:
+    action = str(args.schedule_command)
+    with ScheduleStore(root / "data" / "schedules.db") as store:
+        if action == "add":
+            return _schedule_add(store, args)
+        if action == "list":
+            return _schedule_list(store, args)
+        return _schedule_manage(store, action, str(args.id))
+
+
 def _memory(root: Path, args: argparse.Namespace) -> int:
     workspace = root / "workspace"
     memory_root = _workspace_path(workspace, workspace / "memory", "memory root")
@@ -422,11 +564,16 @@ async def _drive_to_outcome(
     return "completed"
 
 
-def _make_scheduler(store: WorkStore, args: argparse.Namespace) -> Scheduler:
+def _make_scheduler(
+    store: WorkStore,
+    args: argparse.Namespace,
+    schedule_service: ScheduleService | None = None,
+) -> Scheduler:
     return Scheduler(
         store,
         max_concurrency=int(args.max_concurrency),
         deadline_seconds=(float(args.deadline) if args.deadline is not None else None),
+        schedule_service=schedule_service,
     )
 
 
@@ -456,8 +603,10 @@ async def _run(
     with (
         WorkStore(config.data_dir / "work.db") as store,
         ApprovalBook(config.data_dir / "approvals.db") as book,
+        ScheduleStore(config.data_dir / "schedules.db") as schedules,
     ):
-        scheduler = _make_scheduler(store, args)
+        schedule_service = ScheduleService(schedules, store)
+        scheduler = _make_scheduler(store, args, schedule_service)
         requeued = await scheduler.recover_interrupted()
         session = await open_host_session(
             config, models=models, interrupt_on=_GATED_TOOLS
@@ -496,8 +645,10 @@ async def _serve(
     with (
         WorkStore(config.data_dir / "work.db") as store,
         ApprovalBook(config.data_dir / "approvals.db") as book,
+        ScheduleStore(config.data_dir / "schedules.db") as schedules,
     ):
-        scheduler = _make_scheduler(store, args)
+        schedule_service = ScheduleService(schedules, store)
+        scheduler = _make_scheduler(store, args, schedule_service)
         requeued = await scheduler.recover_interrupted()
         session = await open_host_session(
             config, models=models, interrupt_on=_GATED_TOOLS
@@ -887,6 +1038,8 @@ def main(
             return _memory(Path(args.root), args)
         if args.command == "mcp":
             return _mcp(Path(args.root), args)
+        if args.command == "schedule":
+            return _schedule(Path(args.root), args)
         config = _app_config(args)
         return _dispatch(config, bindings, args)
     except HostError as exc:

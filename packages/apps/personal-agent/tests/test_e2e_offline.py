@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,10 @@ from pytest import CaptureFixture
 from spawn_join_agent_deepagents import ModelBindings
 from spawn_join_personal_agent import (
     ApprovalBook,
+    HostRecurringScheduleError,
+    ScheduleKind,
+    ScheduleService,
+    ScheduleStore,
     WorkStatus,
     WorkStore,
     main,
@@ -456,3 +463,151 @@ def test_us1_chat_inline_approval_executes_once(
     with ApprovalBook(root / "data" / "approvals.db") as book:
         pending = book.pending()
         assert pending == []
+
+
+def _complete_item(work: WorkStore, item_id: str, summary: str) -> None:
+    work.mark(item_id, WorkStatus.RUNNING)
+    work.mark(item_id, WorkStatus.COMPLETED, result_summary=summary)
+
+
+def test_offline_schedule_example_runs() -> None:
+    example = Path(__file__).resolve().parents[1] / "examples" / "offline_schedule.py"
+    result = subprocess.run(
+        [sys.executable, str(example)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    output = result.stdout
+    assert "schedule: added" in output
+    assert "coalesce: created=1 skipped=4 occurrence=6" in output
+    assert "restart: no duplicate" in output
+    assert "at: completed enabled=0 next=-" in output
+    assert "dst: spring-forward" in output and "delta=23h" in output
+    assert "invalid: schedule_invalid" in output
+
+
+def test_fake_clock_restart_and_missed_occurrence_coalescing(
+    tmp_path: Path,
+) -> None:
+    schedules_path = tmp_path / "schedules.db"
+    work_path = tmp_path / "work.db"
+    now = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    with (
+        ScheduleStore(schedules_path) as schedules,
+        WorkStore(work_path) as work,
+    ):
+        schedule = schedules.add(
+            "周报",
+            kind=ScheduleKind.EVERY,
+            series_key="weekly",
+            every_seconds=3600,
+            timezone="UTC",
+            now=now,
+        )
+        service = ScheduleService(schedules, work)
+        first = service.tick(now=now + timedelta(hours=1))
+        assert len(first) == 1
+        _complete_item(work, first[0].id, "first")
+        service.record_result(
+            schedule.id, status="ok", result="first", when=now + timedelta(hours=1)
+        )
+
+    with (
+        ScheduleStore(schedules_path) as schedules,
+        WorkStore(work_path) as work,
+    ):
+        service = ScheduleService(schedules, work)
+        assert service.tick(now=now + timedelta(hours=1)) == []
+        catchup = service.tick(now=now + timedelta(hours=6))
+        assert len(catchup) == 1
+        assert catchup[0].scheduled_for == "2026-01-01T06:00:00+00:00"
+        assert catchup[0].occurrence_index == 6
+        current = schedules.get(schedule.id)
+        assert current is not None
+        assert current.skipped_count == 4
+        assert current.next_run_at == "2026-01-01T07:00:00+00:00"
+        _complete_item(work, catchup[0].id, "catch-up")
+        service.record_result(
+            schedule.id, status="ok", result="catch-up", when=now + timedelta(hours=6)
+        )
+
+    with (
+        ScheduleStore(schedules_path) as schedules,
+        WorkStore(work_path) as work,
+    ):
+        assert ScheduleService(schedules, work).tick(now=now + timedelta(hours=6)) == []
+        assert work.count_by_status(WorkStatus.COMPLETED) == 2
+
+
+def test_fake_clock_at_and_cron_dst_flow(tmp_path: Path) -> None:
+    with ScheduleStore(tmp_path / "schedules.db") as schedules:
+        at_now = datetime(2026, 4, 1, 0, 0, tzinfo=UTC)
+        once = schedules.add(
+            "一次性",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time=(at_now + timedelta(hours=1)).isoformat(),
+            timezone="UTC",
+            now=at_now,
+        )
+        with WorkStore(tmp_path / "work.db") as work:
+            service = ScheduleService(schedules, work)
+            created = service.tick(now=at_now + timedelta(hours=1))
+            assert len(created) == 1
+            current = schedules.get(once.id)
+            assert current is not None
+            assert current.enabled is False and current.next_run_at is None
+            assert service.tick(now=at_now + timedelta(hours=2)) == []
+            assert work.count_by_status(WorkStatus.QUEUED) == 1
+
+        dst_now = datetime(2026, 3, 6, 0, 0, tzinfo=UTC)
+        daily = schedules.add(
+            "daily",
+            kind=ScheduleKind.CRON,
+            series_key="dst",
+            cron_expr="0 9 * * *",
+            timezone="America/New_York",
+            now=dst_now,
+        )
+        first = daily.next_after(dst_now)
+        second = daily.next_after(first) if first is not None else None
+        third = daily.next_after(second) if second is not None else None
+        assert first == datetime(2026, 3, 6, 14, 0, tzinfo=UTC)
+        assert second == datetime(2026, 3, 7, 14, 0, tzinfo=UTC)
+        assert third == datetime(2026, 3, 8, 13, 0, tzinfo=UTC)
+        assert third is not None and second is not None
+        assert (third - second) == timedelta(hours=23)
+
+
+def test_invalid_schedule_plans_are_stable(tmp_path: Path) -> None:
+    now = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    with ScheduleStore(tmp_path / "schedules.db") as schedules:
+        with pytest.raises(HostRecurringScheduleError, match="schedule_invalid"):
+            schedules.add(
+                "bad cron",
+                kind=ScheduleKind.CRON,
+                series_key="bad-cron",
+                cron_expr="61 9 * * *",
+                timezone="UTC",
+                now=now,
+            )
+        with pytest.raises(HostRecurringScheduleError, match="schedule_timezone"):
+            schedules.add(
+                "bad tz",
+                kind=ScheduleKind.EVERY,
+                series_key="bad-tz",
+                every_seconds=60,
+                timezone="Not/AZone",
+                now=now,
+            )
+        with pytest.raises(HostRecurringScheduleError, match="schedule_invalid"):
+            schedules.add(
+                "past at",
+                kind=ScheduleKind.AT,
+                series_key="past-at",
+                at_time="2000-01-01T00:00:00+00:00",
+                timezone="UTC",
+                now=now,
+            )

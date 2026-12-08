@@ -8,8 +8,10 @@ import os
 import subprocess
 from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -27,6 +29,8 @@ from spawn_join_agent_deepagents.mcp import (
 )
 from spawn_join_personal_agent import (
     ApprovalBook,
+    ScheduleKind,
+    ScheduleStore,
     WorkStatus,
     WorkStore,
     main,
@@ -313,6 +317,275 @@ def test_run_with_injected_bindings_smoke(
     out = capsys.readouterr().out
     assert "completed" in out
     assert "1 item(s) processed" in out
+
+
+def test_run_processes_due_schedule_and_records_result(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    now = datetime.now(UTC)
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        schedule = schedules.add(
+            "整理计划任务",
+            kind=ScheduleKind.AT,
+            series_key="cli-schedule",
+            at_time=(now - timedelta(hours=1)).isoformat(),
+            timezone="UTC",
+            now=now - timedelta(hours=2),
+        )
+    bindings = make_models(make_sequence_model([AIMessage(content="计划完成")]))
+
+    capsys.readouterr()
+    assert main(_argv(root, "run"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "completed" in out
+    assert "1 item(s) processed" in out
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        updated = schedules.get(schedule.id)
+    assert updated is not None
+    assert updated.last_status == "ok"
+    assert updated.last_result == "计划完成"
+    assert updated.enabled is False
+    assert updated.next_run_at is None
+
+
+def test_schedule_cli_round_trip(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    root = _root(tmp_path)
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "整理周报",
+                "--cron",
+                "0 9 * * 1",
+                "--tz",
+                "Asia/Shanghai",
+                "--key",
+                "weekly",
+                "--deadline",
+                "30",
+            )
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "schedule: added" in out and "kind=cron" in out
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        item = schedules.get_by_series_key("weekly")
+    assert item is not None
+    schedule_id = item.id
+    assert item.deadline_seconds == 30
+
+    assert main(_argv(root, "schedule", "list")) == 0
+    out = capsys.readouterr().out
+    assert schedule_id in out and "kind=cron" in out and "schedule: 1 plan(s)" in out
+
+    assert main(_argv(root, "schedule", "show", schedule_id)) == 0
+    out = capsys.readouterr().out
+    assert "timezone=Asia/Shanghai" in out
+    assert "cron=0 9 * * 1" in out
+    assert "deadline=30" in out
+
+    assert main(_argv(root, "schedule", "pause", schedule_id)) == 0
+    assert main(_argv(root, "schedule", "pause", schedule_id)) == 0
+    capsys.readouterr()
+    assert main(_argv(root, "schedule", "list")) == 0
+    assert "schedule: none" in capsys.readouterr().out
+    assert main(_argv(root, "schedule", "list", "--all")) == 0
+    assert schedule_id in capsys.readouterr().out
+
+    assert main(_argv(root, "schedule", "resume", schedule_id)) == 0
+    assert main(_argv(root, "schedule", "remove", schedule_id)) == 0
+    assert main(_argv(root, "schedule", "remove", schedule_id)) == 0
+    out = capsys.readouterr().out
+    assert "already absent" in out
+
+
+def test_schedule_cli_requires_exactly_one_kind(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    with pytest.raises(SystemExit) as missing:
+        main(_argv(root, "schedule", "add", "x", "--tz", "UTC"))
+    assert missing.value.code == 1
+    with pytest.raises(SystemExit) as two_kinds:
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "x",
+                "--at",
+                "2099-01-01T00:00:00+00:00",
+                "--every",
+                "60",
+                "--tz",
+                "UTC",
+            )
+        )
+    assert two_kinds.value.code == 1
+
+
+def test_schedule_cli_rejects_invalid_plan_and_duplicate_key(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "past",
+                "--at",
+                "2000-01-01T00:00:00+00:00",
+                "--tz",
+                "UTC",
+            )
+        )
+        == 1
+    )
+    assert "schedule_invalid" in capsys.readouterr().err
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "bad cron",
+                "--cron",
+                "61 9 * * *",
+                "--tz",
+                "UTC",
+            )
+        )
+        == 1
+    )
+    assert "schedule_invalid" in capsys.readouterr().err
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "bad tz",
+                "--every",
+                "60",
+                "--tz",
+                "Not/AZone",
+            )
+        )
+        == 1
+    )
+    assert "schedule_timezone" in capsys.readouterr().err
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "dup",
+                "--every",
+                "60",
+                "--tz",
+                "UTC",
+                "--key",
+                "dup",
+            )
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        main(
+            _argv(
+                root,
+                "schedule",
+                "add",
+                "dup again",
+                "--every",
+                "60",
+                "--tz",
+                "UTC",
+                "--key",
+                "dup",
+            )
+        )
+        == 1
+    )
+    assert "schedule_duplicate" in capsys.readouterr().err
+
+
+def test_schedule_cli_missing_show_pause_and_remove_behavior(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    assert main(_argv(root, "schedule", "show", "missing")) == 1
+    assert "schedule_invalid" in capsys.readouterr().err
+    assert main(_argv(root, "schedule", "pause", "missing")) == 1
+    assert main(_argv(root, "schedule", "resume", "missing")) == 1
+    assert main(_argv(root, "schedule", "remove", "missing")) == 0
+    assert "already absent" in capsys.readouterr().out
+
+
+def test_schedule_cli_defaults_key_and_local_timezone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "spawn_join_personal_agent.schedule.tzlocal.get_localzone",
+        lambda: ZoneInfo("Asia/Shanghai"),
+    )
+    root = _root(tmp_path)
+    assert main(_argv(root, "schedule", "add", "默认", "--every", "3600")) == 0
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        items = schedules.list_all()
+    assert len(items) == 1
+    assert items[0].timezone == "Asia/Shanghai"
+    assert len(items[0].series_key) == 32
+
+
+def test_serve_ticks_due_schedule_and_records_result(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    now = datetime.now(UTC)
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        schedule = schedules.add(
+            "serve 计划任务",
+            kind=ScheduleKind.AT,
+            series_key="serve-schedule",
+            at_time=(now - timedelta(hours=1)).isoformat(),
+            timezone="UTC",
+            now=now - timedelta(hours=2),
+        )
+    bindings = make_models(make_sequence_model([AIMessage(content="serve 完成")]))
+
+    capsys.readouterr()
+    assert (
+        main(
+            _argv(root, "serve", "--max-cycles", "1", "--poll-interval", "0.01"),
+            bindings=bindings,
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "completed" in out
+    assert "serve: 1 cycle(s), 1 item(s) processed" in out
+    with ScheduleStore(root / "data" / "schedules.db") as schedules:
+        updated = schedules.get(schedule.id)
+    assert updated is not None
+    assert updated.last_status == "ok"
+    assert updated.last_result == "serve 完成"
+    assert updated.enabled is False
 
 
 def test_serve_bounded_smoke_with_injected_bindings(

@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from .errors import HostSchedulingError
+from .schedule import ScheduleService
 from .work.models import WorkItem, WorkStatus
 from .work.store import WorkStore
 
@@ -31,6 +32,18 @@ def _utc_now_iso() -> str:
     """以可排序的 ISO-8601 字符串返回当前 UTC 时间。"""
 
     return datetime.now(UTC).isoformat()
+
+
+def _schedule_time(value: str) -> datetime:
+    """把调度周期的 ISO-8601 时间解析为带时区的 datetime。"""
+
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HostSchedulingError("now: invalid ISO-8601 time") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise HostSchedulingError("now: must include a timezone")
+    return parsed.astimezone(UTC)
 
 
 def _require_positive_int(label: str, value: object) -> None:
@@ -62,12 +75,14 @@ class Scheduler:
         *,
         max_concurrency: int,
         deadline_seconds: float | None = None,
+        schedule_service: ScheduleService | None = None,
     ) -> None:
         _require_positive_int("max_concurrency", max_concurrency)
         _require_positive_number_or_none("deadline_seconds", deadline_seconds)
         self._store = store
         self._max_concurrency = max_concurrency
         self._deadline_seconds = deadline_seconds
+        self._schedule_service = schedule_service
 
     async def recover_interrupted(self) -> list[WorkItem]:
         """重启后把 RUNNING 工作项重新排队（中断重跑）。
@@ -95,6 +110,11 @@ class Scheduler:
         """
 
         current = now if now is not None else _utc_now_iso()
+        schedule_now: datetime | None = None
+        if self._schedule_service is not None:
+            schedule_now = _schedule_time(current)
+            current = schedule_now.isoformat()
+            self._schedule_service.tick(now=schedule_now)
         due = [
             item
             for item in self._store.pending_recovery()
@@ -109,6 +129,31 @@ class Scheduler:
         )
         return [outcome for outcome in outcomes if outcome is not None]
 
+    def _record_terminal(self, item: WorkItem) -> None:
+        """在任何终态转换点立即回写计划结果。
+
+        记录发生在 ``_run_one`` 内，而不是 gather 之后，因此父级取消时
+        已完成 sibling 的结果不会丢失。
+        """
+
+        if self._schedule_service is None or item.schedule_id is None:
+            return
+        if item.status is WorkStatus.COMPLETED:
+            status = "ok"
+        elif item.status is WorkStatus.FAILED:
+            status = "error"
+        elif item.status is WorkStatus.CANCELLED:
+            status = "skipped"
+        else:
+            return
+        self._schedule_service.record_result_if_present(
+            item.schedule_id,
+            status=status,
+            result=item.result_summary,
+            error=item.failure_category,
+            when=datetime.now(UTC),
+        )
+
     async def _run_one(
         self,
         semaphore: asyncio.Semaphore,
@@ -119,39 +164,68 @@ class Scheduler:
             running = self._store.mark(
                 item.id, WorkStatus.RUNNING, increment_attempt=True
             )
+            deadline = (
+                running.deadline_seconds
+                if running.deadline_seconds is not None
+                else self._deadline_seconds
+            )
             try:
-                if self._deadline_seconds is None:
-                    await executor(running)
-                else:
-                    timeout = asyncio.timeout(self._deadline_seconds)
-                    try:
-                        async with timeout:
-                            await executor(running)
-                    except TimeoutError:
-                        if not timeout.expired():
-                            raise
-                        return self._store.mark(
-                            running.id,
-                            WorkStatus.FAILED,
-                            failure_category="deadline",
-                        )
+                timed_out = await self._invoke_executor(running, executor, deadline)
+                if timed_out is not None:
+                    return timed_out
             except asyncio.CancelledError:
-                self._store.mark(running.id, WorkStatus.QUEUED)
+                current = self._store.get(running.id)
+                if current is not None and current.status is WorkStatus.RUNNING:
+                    self._store.mark(running.id, WorkStatus.QUEUED)
+                elif current is not None:
+                    self._record_terminal(current)
                 raise
             except Exception as exc:
                 current = self._store.get(running.id)
                 if current is not None and current.status is WorkStatus.RUNNING:
-                    return self._store.mark(
+                    failed = self._store.mark(
                         running.id,
                         WorkStatus.FAILED,
                         failure_category=type(exc).__name__,
                     )
+                    self._record_terminal(failed)
+                    return failed
+                if current is not None:
+                    self._record_terminal(current)
                 return current
             current = self._store.get(running.id)
             if current is None or current.status is WorkStatus.RUNNING:
-                return self._store.mark(
+                failed = self._store.mark(
                     running.id,
                     WorkStatus.FAILED,
                     failure_category="executor_incomplete",
                 )
+                self._record_terminal(failed)
+                return failed
+            self._record_terminal(current)
             return current
+
+    async def _invoke_executor(
+        self,
+        running: WorkItem,
+        executor: WorkExecutor,
+        deadline: float | None,
+    ) -> WorkItem | None:
+        if deadline is None:
+            await executor(running)
+            return None
+        timeout = asyncio.timeout(deadline)
+        try:
+            async with timeout:
+                await executor(running)
+        except TimeoutError:
+            if not timeout.expired():
+                raise
+            failed = self._store.mark(
+                running.id,
+                WorkStatus.FAILED,
+                failure_category="deadline",
+            )
+            self._record_terminal(failed)
+            return failed
+        return None

@@ -22,11 +22,13 @@ from .errors import (
     HostApprovalError,
     HostConfigError,
     HostError,
+    HostRecurringScheduleError,
     HostSchedulingError,
     HostStoreError,
     WorkTransitionError,
 )
 from .host import HostSession, open_host_session
+from .schedule import Schedule, ScheduleKind, ScheduleService, ScheduleStore
 from .scheduler import Scheduler, WorkExecutor
 from .work.models import WorkItem, WorkStatus
 from .work.runtime import GoalRuntime, goal_text
@@ -40,9 +42,14 @@ __all__ = [
     "HostApprovalError",
     "HostConfigError",
     "HostError",
+    "HostRecurringScheduleError",
     "HostSchedulingError",
     "HostSession",
     "HostStoreError",
+    "Schedule",
+    "ScheduleKind",
+    "ScheduleService",
+    "ScheduleStore",
     "Scheduler",
     "WorkExecutor",
     "WorkItem",
