@@ -7,7 +7,7 @@
 - working_directory: `D:\Repos\Github\spawn-join`
 - recorded_at: 2026-12-08
 - result: pass
-- status: pending
+- status: delivered
 
 本次通过正式发布的 Bundle 将 SpawnJoin 从 v0.7.2 升至 v0.7.3。先在同一提交的临时
 检出中演练，再更新当前工作区。`head_revision` 是安装时的 Git HEAD，安装变更保存在工作区。
@@ -60,3 +60,15 @@ Ralph 执行和业务包测试矩阵未运行。目标工作区的历史未跟�
 缺失的 `evidence.md`。升级前的治理检查已复现，草稿按原样保留。
 
 隔离检出的首轮治理检查因本记录给 `result` 加了说明而失败。修正为 `pass` 后复跑通过。
+
+## PR、CI 与合并结果
+
+- `pull_request`: [SpawnJoin #133](https://github.com/YanZhiwei/spawn-join/pull/133)
+- `original_pr_head`: `d8248b429ce868cc97cc250d0aebac279d7a0fa1`
+- `ci_run`: [Quality 48089642231](https://github.com/YanZhiwei/spawn-join/actions/runs/48089642231)，源提交的 29 项作业全部通过，包含 Governance and gate regression 与 Quality Gate。
+- `merged_revision`: `a0fd8b58493fd0e08e4b21f4741076d392ce77d8`
+- `merged_at`: `2026-12-08T15:13:18Z`
+- `observed_at`: `2026-12-08T15:13:45Z`（GitHub API 响应时间）
+
+#133 按已授权的 squash 方式合并到 `main`。已从 GitHub 读取合并结果并取回 `origin/main`，
+确认合并提交可达，其 Git 文件树与通过 CI 的源提交完全相同。
