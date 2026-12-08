@@ -10,6 +10,7 @@ store 是工作项持久化的唯一写者：单连接、显式事务和幂等�
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -96,6 +97,49 @@ def _require_optional_positive_int(label: str, value: object) -> None:
         raise HostStoreError(f"{label}: must be a positive integer or None")
 
 
+def _require_optional_positive_number(label: str, value: object) -> None:
+    """允许 None；非 None 时必须是有限正数。"""
+
+    if value is None:
+        return
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise HostStoreError(f"{label}: must be a positive number or None")
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise HostStoreError(f"{label}: must be a positive number or None") from exc
+    if not math.isfinite(number) or number <= 0:
+        raise HostStoreError(f"{label}: must be a positive number or None")
+
+
+def _normalize_utc_iso(label: str, value: str | None) -> str | None:
+    """把调用方时间归一化为 UTC ISO；require 时拒绝无效输入。"""
+
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC).isoformat()
+    except (ValueError, OverflowError) as exc:
+        raise HostStoreError(f"{label}: must be timezone-aware ISO-8601") from exc
+
+
+def _read_utc_iso(value: object) -> str | None:
+    """读取旧行时尽量归一化为 UTC；无法解析的值保持原样。"""
+
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC).isoformat()
+    except (ValueError, OverflowError):
+        return str(value)
+
+
 def _migrate_schema(connection: sqlite3.Connection) -> None:
     """为既有数据库逐列补齐可空字段；重复执行为 no-op。"""
 
@@ -127,7 +171,7 @@ def _item_from_row(row: sqlite3.Row) -> WorkItem:
         status=WorkStatus(str(row["status"])),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
-        due_at=str(due_at) if due_at is not None else None,
+        due_at=_read_utc_iso(due_at),
         deadline_seconds=(float(deadline) if deadline is not None else None),
         attempts=int(attempts),
         result_summary=(str(result_summary) if result_summary is not None else None),
@@ -139,7 +183,7 @@ def _item_from_row(row: sqlite3.Row) -> WorkItem:
         occurrence_index=(
             int(occurrence_index) if occurrence_index is not None else None
         ),
-        scheduled_for=str(scheduled_for) if scheduled_for is not None else None,
+        scheduled_for=_read_utc_iso(scheduled_for),
     )
 
 
@@ -191,6 +235,9 @@ class WorkStore:
 
         _require_non_empty_str("goal", goal)
         _require_non_empty_str("idempotency_key", idempotency_key)
+        due_at = _normalize_utc_iso("due_at", due_at)
+        scheduled_for = _normalize_utc_iso("scheduled_for", scheduled_for)
+        _require_optional_positive_number("deadline_seconds", deadline_seconds)
         _require_optional_non_empty_str("thread_id", thread_id)
         _require_optional_non_empty_str("schedule_id", schedule_id)
         _require_optional_positive_int("occurrence_index", occurrence_index)

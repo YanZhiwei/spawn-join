@@ -41,6 +41,70 @@ def test_accept_persists_queued_item(tmp_path: Path) -> None:
         assert store.get_by_idempotency_key("invoice-001") == item
 
 
+@pytest.mark.parametrize("deadline", [0, -1, float("nan"), float("inf"), True, 10**400])
+def test_accept_rejects_invalid_deadline(tmp_path: Path, deadline: float) -> None:
+    with WorkStore(tmp_path / "work.db") as store:
+        with pytest.raises(HostStoreError, match="deadline_seconds"):
+            store.accept(
+                "bad deadline",
+                idempotency_key="bad-deadline",
+                deadline_seconds=deadline,
+            )
+
+
+def test_accept_normalizes_due_and_scheduled_for_to_utc(
+    tmp_path: Path,
+) -> None:
+    with WorkStore(tmp_path / "work.db") as store:
+        item = store.accept(
+            "normalize",
+            idempotency_key="normalize",
+            due_at="2026-12-07T09:00:00+08:00",
+            scheduled_for="2026-12-07T09:00:00+08:00",
+        )
+    assert item.due_at == "2026-12-07T01:00:00+00:00"
+    assert item.scheduled_for == "2026-12-07T01:00:00+00:00"
+
+
+def test_legacy_due_at_is_normalized_on_read(tmp_path: Path) -> None:
+    db_path = tmp_path / "work.db"
+    connection = sqlite3.connect(db_path)
+    connection.execute("""
+        CREATE TABLE work_items (
+            id TEXT PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            goal TEXT NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            due_at TEXT,
+            deadline_seconds REAL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            result_summary TEXT,
+            failure_category TEXT
+        )
+        """)
+    connection.execute(
+        "INSERT INTO work_items (id, idempotency_key, goal, status, "
+        "created_at, updated_at, due_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            "legacy-due",
+            "legacy-due",
+            "old",
+            "queued",
+            "2026-01-01T00:00:00+00:00",
+            "2026-01-01T00:00:00+00:00",
+            "2026-12-07T09:00:00+08:00",
+        ),
+    )
+    connection.commit()
+    connection.close()
+    with WorkStore(db_path) as store:
+        item = store.get("legacy-due")
+    assert item is not None
+    assert item.due_at == "2026-12-07T01:00:00+00:00"
+
+
 def test_accept_rejects_replayed_idempotency_key(tmp_path: Path) -> None:
     with WorkStore(tmp_path / "work.db") as store:
         first = store.accept("任务A", idempotency_key="key-1")

@@ -256,6 +256,31 @@ def test_mcp_auto_approve_subtracts_from_policy(
                 "edit_file": True,
                 "delete": True,
             }
+            assert session.auto_approved_tools == (
+                "remote_search",
+                "write_file",
+            )
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_auto_approve_reports_only_effective_names(
+    host_config: AppConfig, host_models: ModelBindings
+) -> None:
+    async def scenario() -> None:
+        config = replace(
+            host_config,
+            auto_approve_tools=("write_file", "other", "memory_write"),
+        )
+        session = await _open_session(config, host_models)
+        try:
+            assert dict(session.spec.interrupt_on or {}) == {
+                "edit_file": True,
+                "delete": True,
+            }
+            assert session.auto_approved_tools == ("write_file",)
         finally:
             await session.aclose()
 

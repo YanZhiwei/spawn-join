@@ -145,16 +145,33 @@ async def _open_mcp_layer(
         raise HostMcpError(
             "mcp tool name conflicts with native tools: " + ", ".join(native_collisions)
         )
-    policy = approval_policy_for_mcp(
-        mcp_tools,
-        auto_approve=config.auto_approve_tools,
-    )
+    policy = approval_policy_for_mcp(mcp_tools, auto_approve=())
     return mcp_tools.report, selected, policy
 
 
 def _duplicate_tool_names(tools: Sequence[BaseTool]) -> tuple[str, ...]:
     names = [tool.name for tool in tools]
     return tuple(sorted({name for name in names if names.count(name) > 1}))
+
+
+def _resolve_gated_policy(
+    config: AppConfig,
+    interrupt_on: Mapping[str, bool] | None,
+    mcp_policy: Mapping[str, bool] | None,
+) -> tuple[Mapping[str, bool], tuple[str, ...]]:
+    """选择审批策略，并返回实际被放宽的工具名。"""
+
+    if interrupt_on is not None:
+        return interrupt_on, ()
+    baseline = (
+        dict(mcp_policy)
+        if mcp_policy is not None
+        else dict(default_gated_tool_policy())
+    )
+    approved = tuple(
+        sorted(name for name in config.auto_approve_tools if baseline.get(name, False))
+    )
+    return {name: True for name in baseline if name not in approved}, approved
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +189,7 @@ class HostSession:
     connection: aiosqlite.Connection
     exit_stack: AsyncExitStack | None = None
     mcp_report: McpLoadReport | None = None
+    auto_approved_tools: tuple[str, ...] = ()
 
     async def aclose(self) -> None:
         """关闭宿主自有的 checkpointer 与 MCP 资源；可重复调用。"""
@@ -200,7 +218,8 @@ async def open_host_session(
     根内；checkpointer 以严格反序列化白名单把 thread 状态持久化到数据
     目录下；默认不暴露任何 shell 执行工具。
 
-    ``interrupt_on`` 未显式提供时使用 ``default_gated_tool_policy()``；
+    When ``interrupt_on`` is omitted, the host uses the MCP policy when configured,
+    otherwise the default built-in policy, subtracting ``config.auto_approve_tools``.
     ``tools``/``memory``/``skills``/``system_prompt`` 是可选的扩展接缝。
     默认加载工作区 ``/memory/MEMORY.md`` 与 ``/skills``，并注入记忆工具；
     ``auto_memory=False`` 时只注入只读工具与只读提示。
@@ -252,11 +271,7 @@ async def open_host_session(
         backend = FilesystemBackend(root_dir=config.workspace_root, virtual_mode=True)
         connection = await aiosqlite.connect(config.data_dir / "threads.db")
         checkpointer = AsyncSqliteSaver(connection, serde=strict_msgpack_serializer())
-        gated = (
-            interrupt_on
-            if interrupt_on is not None
-            else (mcp_policy if mcp_policy is not None else default_gated_tool_policy())
-        )
+        gated, auto_approved = _resolve_gated_policy(config, interrupt_on, mcp_policy)
         spec = SupervisorSpec(
             models=models,
             backend=backend,
@@ -285,4 +300,5 @@ async def open_host_session(
         connection=connection,
         exit_stack=stack if config.mcp_config_path is not None else None,
         mcp_report=mcp_report,
+        auto_approved_tools=auto_approved,
     )

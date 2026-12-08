@@ -316,6 +316,21 @@ def test_stale_cursor_does_not_count_already_accepted_terminal_occurrence(
         assert work.count_by_status(WorkStatus.QUEUED) == 1
 
 
+def test_completed_at_cannot_resume(tmp_path: Path) -> None:
+    with ScheduleStore(tmp_path / "schedules.db") as schedules:
+        item = schedules.add(
+            "once",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time="2026-01-01T01:00:00+00:00",
+            timezone="UTC",
+            now=NOW,
+        )
+        schedules.advance(item.id, next_run_at=None, enabled=False)
+        with pytest.raises(HostRecurringScheduleError, match="schedule_invalid"):
+            schedules.resume(item.id)
+
+
 @pytest.mark.parametrize("interval", [1e-12, 1e-308])
 def test_extremely_small_every_interval_is_stable(
     tmp_path: Path, interval: float
