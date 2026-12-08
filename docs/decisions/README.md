@@ -99,6 +99,9 @@ ADR 可以包含接口轮廓、数据结构、不变量、异常、副作用、�
 | ADR-0018 | engineering | [桌面长任务运行时的包边界与生命周期语义](engineering/0018-agent-work-package-boundary.md) | Accepted |
 | ADR-0019 | agent | [Personal Agent 产品身份与一次性更名](agent/0019-personal-agent-identity.md) | Accepted |
 | ADR-0020 | agent | [DeepAgents 配置错误与运行期委派错误的公共分类](agent/0020-deepagents-error-taxonomy.md) | Proposed |
+| ADR-0021 | agent | [Personal Agent 记忆维护、文件格式与安全边界](agent/0021-personal-agent-memory-maintenance.md) | Proposed |
+| ADR-0022 | agent | [Personal Agent 循环计划语义与持久化边界](agent/0022-personal-agent-recurring-schedules.md) | Proposed |
+| ADR-0023 | agent | [Personal Agent MCP 宿主接线与默认审批策略](agent/0023-personal-agent-mcp-host-policy.md) | Proposed |
 
 新增或变更 ADR 时同时更新索引、关联链接和当前架构视图。模板不是有效决策，不参与编号。
 

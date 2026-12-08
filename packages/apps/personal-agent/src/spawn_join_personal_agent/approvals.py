@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal, cast
 
 from langgraph.types import Command
@@ -30,6 +31,20 @@ from .work.models import WorkStatus
 from .work.store import WorkStore
 
 Decision = Literal["pending", "approved", "rejected"]
+
+DEFAULT_GATED_TOOLS: tuple[str, ...] = ("write_file", "edit_file", "delete")
+
+
+def default_gated_tool_policy() -> Mapping[str, bool]:
+    """返回默认的写操作审批策略。
+
+    所有会修改工作区的内置工具默认暂停；``memory_write`` 由
+    ``MemoryStore`` 自身校验，不在本策略中。MCP 工具由 MCP 宿主在加载时
+    追加到同一策略。
+    """
+
+    return MappingProxyType({name: True for name in DEFAULT_GATED_TOOLS})
+
 
 _COLUMNS = (
     "id, work_item_id, thread_id, interrupt_id, actions_json, "

@@ -21,7 +21,8 @@ from .models import WorkItem, WorkStatus, transition_allowed
 _COLUMNS = (
     "id, idempotency_key, goal, status, created_at, updated_at, "
     "due_at, deadline_seconds, attempts, result_summary, "
-    "failure_category, thread_id"
+    "failure_category, thread_id, schedule_id, occurrence_index, "
+    "scheduled_for"
 )
 
 _SCHEMA = """
@@ -37,9 +38,19 @@ CREATE TABLE IF NOT EXISTS work_items (
     attempts INTEGER NOT NULL DEFAULT 0,
     result_summary TEXT,
     failure_category TEXT,
-    thread_id TEXT
+    thread_id TEXT,
+    schedule_id TEXT,
+    occurrence_index INTEGER,
+    scheduled_for TEXT
 )
 """
+
+_SCHEMA_ADDITIONS = (
+    ("thread_id", "TEXT"),
+    ("schedule_id", "TEXT"),
+    ("occurrence_index", "INTEGER"),
+    ("scheduled_for", "TEXT"),
+)
 
 _UNFINISHED_STATUSES = (
     WorkStatus.QUEUED,
@@ -68,6 +79,35 @@ def _require_non_empty_str(label: str, value: object) -> None:
         raise HostStoreError(f"{label}: must be a non-empty string")
 
 
+def _require_optional_non_empty_str(label: str, value: object) -> None:
+    """允许 None；非 None 时必须是非空白字符串。"""
+
+    if value is None:
+        return
+    _require_non_empty_str(label, value)
+
+
+def _require_optional_positive_int(label: str, value: object) -> None:
+    """允许 None；非 None 时必须是从 1 开始的正整数。"""
+
+    if value is None:
+        return
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise HostStoreError(f"{label}: must be a positive integer or None")
+
+
+def _migrate_schema(connection: sqlite3.Connection) -> None:
+    """为既有数据库逐列补齐可空字段；重复执行为 no-op。"""
+
+    existing = {
+        str(row["name"]) for row in connection.execute("PRAGMA table_info(work_items)")
+    }
+    for name, sql_type in _SCHEMA_ADDITIONS:
+        if name in existing:
+            continue
+        connection.execute(f"ALTER TABLE work_items ADD COLUMN {name} {sql_type}")
+
+
 def _item_from_row(row: sqlite3.Row) -> WorkItem:
     """在存储边界把无类型的 sqlite3 行收窄为 WorkItem。"""
 
@@ -77,6 +117,9 @@ def _item_from_row(row: sqlite3.Row) -> WorkItem:
     result_summary = row["result_summary"]
     failure_category = row["failure_category"]
     thread_id = row["thread_id"]
+    schedule_id = row["schedule_id"]
+    occurrence_index = row["occurrence_index"]
+    scheduled_for = row["scheduled_for"]
     return WorkItem(
         id=str(row["id"]),
         idempotency_key=str(row["idempotency_key"]),
@@ -92,6 +135,11 @@ def _item_from_row(row: sqlite3.Row) -> WorkItem:
             str(failure_category) if failure_category is not None else None
         ),
         thread_id=str(thread_id) if thread_id is not None else None,
+        schedule_id=str(schedule_id) if schedule_id is not None else None,
+        occurrence_index=(
+            int(occurrence_index) if occurrence_index is not None else None
+        ),
+        scheduled_for=str(scheduled_for) if scheduled_for is not None else None,
     )
 
 
@@ -105,6 +153,7 @@ class WorkStore:
             self._connection = sqlite3.connect(db_path)
             self._connection.row_factory = sqlite3.Row
             self._connection.execute(_SCHEMA)
+            _migrate_schema(self._connection)
             self._connection.commit()
         except sqlite3.Error as exc:
             raise HostStoreError(
@@ -129,11 +178,23 @@ class WorkStore:
         idempotency_key: str,
         due_at: str | None = None,
         deadline_seconds: float | None = None,
+        thread_id: str | None = None,
+        schedule_id: str | None = None,
+        occurrence_index: int | None = None,
+        scheduled_for: str | None = None,
     ) -> WorkItem:
-        """插入一个新的排队工作项；拒绝重放的幂等键。"""
+        """插入一个新的排队工作项；拒绝重放的幂等键。
+
+        ``thread_id``、``schedule_id``、``occurrence_index`` 与
+        ``scheduled_for`` 是可选的会话/计划元数据；手工工作项保持 None。
+        """
 
         _require_non_empty_str("goal", goal)
         _require_non_empty_str("idempotency_key", idempotency_key)
+        _require_optional_non_empty_str("thread_id", thread_id)
+        _require_optional_non_empty_str("schedule_id", schedule_id)
+        _require_optional_positive_int("occurrence_index", occurrence_index)
+        _require_optional_non_empty_str("scheduled_for", scheduled_for)
         now = _utc_now_iso()
         item = WorkItem(
             id=uuid.uuid4().hex,
@@ -144,12 +205,16 @@ class WorkStore:
             updated_at=now,
             due_at=due_at,
             deadline_seconds=deadline_seconds,
+            thread_id=thread_id,
+            schedule_id=schedule_id,
+            occurrence_index=occurrence_index,
+            scheduled_for=scheduled_for,
         )
         try:
             with self._connection:
                 self._connection.execute(
                     f"INSERT INTO work_items ({_COLUMNS}) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.id,
                         item.idempotency_key,
@@ -163,6 +228,9 @@ class WorkStore:
                         item.result_summary,
                         item.failure_category,
                         item.thread_id,
+                        item.schedule_id,
+                        item.occurrence_index,
+                        item.scheduled_for,
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -227,6 +295,9 @@ class WorkStore:
                 else current.failure_category
             ),
             thread_id=(thread_id if thread_id is not None else current.thread_id),
+            schedule_id=current.schedule_id,
+            occurrence_index=current.occurrence_index,
+            scheduled_for=current.scheduled_for,
         )
         try:
             with self._connection:

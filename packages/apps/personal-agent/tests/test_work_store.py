@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from uuid import UUID
 
@@ -22,12 +23,20 @@ def test_accept_persists_queued_item(tmp_path: Path) -> None:
             idempotency_key="invoice-001",
             due_at="2026-11-22T09:00:00+00:00",
             deadline_seconds=120.0,
+            thread_id="thread-invoice",
+            schedule_id="schedule-invoice",
+            occurrence_index=3,
+            scheduled_for="2026-11-22T09:00:00+00:00",
         )
 
         assert item.status is WorkStatus.QUEUED
         assert item.attempts == 0
         assert item.due_at == "2026-11-22T09:00:00+00:00"
         assert item.deadline_seconds == 120.0
+        assert item.thread_id == "thread-invoice"
+        assert item.schedule_id == "schedule-invoice"
+        assert item.occurrence_index == 3
+        assert item.scheduled_for == "2026-11-22T09:00:00+00:00"
         assert store.get(item.id) == item
         assert store.get_by_idempotency_key("invoice-001") == item
 
@@ -150,6 +159,82 @@ def test_store_survives_restart_with_schema_idempotent(tmp_path: Path) -> None:
         assert store.count_by_status(WorkStatus.QUEUED) == 2
 
 
+def test_accept_rejects_invalid_schedule_fields(tmp_path: Path) -> None:
+    with WorkStore(tmp_path / "work.db") as store:
+        with pytest.raises(HostStoreError, match="thread_id"):
+            store.accept("任务A", idempotency_key="key-1", thread_id=" ")
+        with pytest.raises(HostStoreError, match="schedule_id"):
+            store.accept("任务A", idempotency_key="key-2", schedule_id="")
+        with pytest.raises(HostStoreError, match="occurrence_index"):
+            store.accept("任务A", idempotency_key="key-3", occurrence_index=0)
+        with pytest.raises(HostStoreError, match="scheduled_for"):
+            store.accept("任务A", idempotency_key="key-4", scheduled_for="")
+
+
+def test_legacy_database_gains_nullable_schedule_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "work.db"
+    connection = sqlite3.connect(db_path)
+    connection.execute("""
+        CREATE TABLE work_items (
+            id TEXT PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            goal TEXT NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            due_at TEXT,
+            deadline_seconds REAL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            result_summary TEXT,
+            failure_category TEXT,
+            thread_id TEXT
+        )
+        """)
+    connection.execute(
+        "INSERT INTO work_items (id, idempotency_key, goal, status, "
+        "created_at, updated_at, attempts, thread_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "legacy-id",
+            "legacy-key",
+            "旧任务",
+            "queued",
+            "2026-01-01T00:00:00+00:00",
+            "2026-01-01T00:00:00+00:00",
+            0,
+            "legacy-thread",
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    with WorkStore(db_path) as store:
+        old = store.get("legacy-id")
+        assert old is not None
+        assert old.thread_id == "legacy-thread"
+        assert old.schedule_id is None
+        assert old.occurrence_index is None
+        assert old.scheduled_for is None
+        fresh = store.accept(
+            "新任务",
+            idempotency_key="fresh-key",
+            schedule_id="schedule-1",
+            occurrence_index=1,
+            scheduled_for="2026-12-06T09:00:00+00:00",
+        )
+        assert store.get(fresh.id) == fresh
+
+    with WorkStore(db_path) as store:
+        assert store.get("legacy-id") is not None
+
+    connection = sqlite3.connect(db_path)
+    columns = {
+        str(row[1]) for row in connection.execute("PRAGMA table_info(work_items)")
+    }
+    connection.close()
+    assert {"schedule_id", "occurrence_index", "scheduled_for"} <= columns
+
+
 def test_corrupt_database_fails_with_stable_error(tmp_path: Path) -> None:
     db_path = tmp_path / "work.db"
     db_path.write_bytes(b"this is not a sqlite database")
@@ -202,3 +287,6 @@ def test_work_item_fields_default(tmp_path: Path) -> None:
     assert item.result_summary is None
     assert item.failure_category is None
     assert item.thread_id is None
+    assert item.schedule_id is None
+    assert item.occurrence_index is None
+    assert item.scheduled_for is None

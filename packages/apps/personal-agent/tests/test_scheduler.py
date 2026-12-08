@@ -69,6 +69,34 @@ def test_future_due_items_are_skipped(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def test_scheduler_preserves_schedule_metadata(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        with _open_store(tmp_path) as store:
+            item = store.accept(
+                "计划任务",
+                idempotency_key="schedule:s1:2026-12-06T09:00:00+00:00",
+                thread_id="thread-s1",
+                schedule_id="s1",
+                occurrence_index=2,
+                scheduled_for="2026-12-06T09:00:00+00:00",
+            )
+
+            async def execute(item: WorkItem) -> None:
+                store.mark(item.id, WorkStatus.COMPLETED)
+
+            outcomes = await Scheduler(store, max_concurrency=1).run_due(execute)
+
+            assert len(outcomes) == 1
+            outcome = outcomes[0]
+            assert outcome.thread_id == "thread-s1"
+            assert outcome.schedule_id == "s1"
+            assert outcome.occurrence_index == 2
+            assert outcome.scheduled_for == "2026-12-06T09:00:00+00:00"
+            assert store.get(item.id) == outcome
+
+    asyncio.run(scenario())
+
+
 def test_executor_return_with_persisted_outcome_is_kept(
     tmp_path: Path,
 ) -> None:

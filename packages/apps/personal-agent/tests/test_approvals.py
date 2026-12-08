@@ -24,7 +24,9 @@ from spawn_join_personal_agent import (
     WorkStore,
 )
 from spawn_join_personal_agent.approvals import (
+    DEFAULT_GATED_TOOLS,
     apply_decision,
+    default_gated_tool_policy,
     interrupt_actions,
     pause_for_approval,
 )
@@ -82,6 +84,22 @@ async def _run_until_interrupt(
         if found:
             interrupt_found = found[0]
     return interrupt_found, graph_config
+
+
+def test_default_gated_tool_policy_covers_workspace_mutations() -> None:
+    policy = default_gated_tool_policy()
+
+    assert DEFAULT_GATED_TOOLS == ("write_file", "edit_file", "delete")
+    assert dict(policy) == {
+        "write_file": True,
+        "edit_file": True,
+        "delete": True,
+    }
+    assert default_gated_tool_policy() == policy
+
+    with pytest.raises(TypeError):
+        cast(dict[str, bool], policy)["write_file"] = False
+    assert policy["write_file"] is True
 
 
 def test_pause_persists_request_and_moves_to_waiting(
