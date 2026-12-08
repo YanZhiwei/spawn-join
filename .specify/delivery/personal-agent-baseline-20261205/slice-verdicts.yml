@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "delivery_run": "personal-agent-baseline-20261205",
+  "slices": {
+    "S1": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S1",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "3ee71d320eea96192285882b619873f4f4132129",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P1",
+      "task_ids": [
+        "T001",
+        "T002",
+        "T003"
+      ],
+      "commit_set": [
+        "b74bab645030d9439f493d19cd477dcf991918bf",
+        "b6da3c050b4b840fb5b7bccbe1c788f683e62759",
+        "3ee71d320eea96192285882b619873f4f4132129"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (temp worktree at 3ee71d3)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s1-boundary-lock.log",
+          "sha256": "d6acee5103589fd9a901c46ad71f14879fad8243b76dc197fa6e9e847b73d9dc"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (temp worktree at 3ee71d3)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s1-boundary-suite.log",
+          "sha256": "d82cf8b9ef765227a6b365e9c65fec50bb3925ffefd047f4721a9be622aa0848"
+        }
+      ]
+    },
+    "S2": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S2",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "1e02a272151eb1f5f61b020ccc662985b45cc928",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P2",
+      "task_ids": [
+        "T004",
+        "T005"
+      ],
+      "commit_set": [
+        "0b1becfd51d4b9108698e56886848f96c0eb2642",
+        "1e02a272151eb1f5f61b020ccc662985b45cc928"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (temp worktree at 1e02a27)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s2-boundary-lock.log",
+          "sha256": "75755e73b8b1303625c07d1ebee6bfa8252edb972cba723a6aac9997b302a0cb"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (temp worktree at 1e02a27)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s2-boundary-suite.log",
+          "sha256": "2a2b2930a1777fc69cf754e562366e6b27de23461ea7478a2c3f84ed80b5faa1"
+        }
+      ]
+    },
+    "S3": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S3",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "9d50b2ca5511b87774ca0368119fc8b6b423e59c",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P3",
+      "task_ids": [
+        "T006",
+        "T007",
+        "T008",
+        "T009",
+        "T010"
+      ],
+      "commit_set": [
+        "3a9659837667bcff85f373b766be114284facac6",
+        "39492bc2f5f4b58872655a742f268c4e1bad95ae",
+        "057facb32b6d48d3828e5b1ac0c820f4907b8031",
+        "4411d5832d0cdea05fc4fa7c4af67e1e0fd3310b",
+        "9d50b2ca5511b87774ca0368119fc8b6b423e59c"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (temp worktree at 9d50b2c)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s3-boundary-lock.log",
+          "sha256": "75755e73b8b1303625c07d1ebee6bfa8252edb972cba723a6aac9997b302a0cb"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (temp worktree at 9d50b2c)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s3-boundary-suite.log",
+          "sha256": "b06913a2b9b889df95eeb63429022ae5e75d42679a87d539b2bc3b8e439f1687"
+        }
+      ]
+    },
+    "S4": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S4",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "8f998da79f6c3666859f9b6cb5288adbc75e2356",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P4",
+      "task_ids": [
+        "T011",
+        "T012",
+        "T013",
+        "T014"
+      ],
+      "commit_set": [
+        "86d56b64408f8f37d834695099418503ee0de8c3",
+        "d9125070cac81ee855b2a194c0edc0641e6d89ab",
+        "03bd8ecfa689b38d545d8d6cf8b4914fc27fde32",
+        "8f998da79f6c3666859f9b6cb5288adbc75e2356"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (temp worktree at 8f998da)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s4-boundary-lock.log",
+          "sha256": "75755e73b8b1303625c07d1ebee6bfa8252edb972cba723a6aac9997b302a0cb"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (temp worktree at 8f998da)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s4-boundary-suite.log",
+          "sha256": "1b4363d433513bb6c24795f71579bd9b62171736d0fc3d87be260d0b54b99326"
+        },
+        {
+          "command": "extra python -m pytest packages/apps/personal-agent/tests/test_mcp_host.py -q (temp worktree at 8f998da)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s4-boundary-extra.log",
+          "sha256": "6833e4b7e13a87baac91d2e0f561437d755a73371b4c15c28bbf4a983e379e42"
+        }
+      ]
+    },
+    "S5": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S5",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "4f1d78dc6b5ff67da3396bb9c2d1991a01caf16e",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P5",
+      "task_ids": [
+        "T015",
+        "T016",
+        "T017",
+        "T018",
+        "T019"
+      ],
+      "commit_set": [
+        "f9eeda08b0aa7a06de4dc5eae95d7bf65a6047c4",
+        "c17ec710f52124d87eb5f33a88493b8d35a6b450",
+        "9b3291000b256b943dbba806f2a339b903ba2898",
+        "b32547fa2584fa0b5cb7f2753df422a132154d60",
+        "4f1d78dc6b5ff67da3396bb9c2d1991a01caf16e"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (temp worktree at 4f1d78d)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s5-boundary-lock.log",
+          "sha256": "b3ecd270226a932c4f6a3622fe4c5525e18473c92b32da4ab0e32a7f4139c2f4"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (temp worktree at 4f1d78d)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s5-boundary-suite.log",
+          "sha256": "9e927d6d467664c61d3b3cefa2a890baf2adb5a8c6032f736b8ff6980a363e3a"
+        }
+      ]
+    },
+    "S6": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S6",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "759450f757ee8d06909e766b6133dae457f4e411",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P6",
+      "task_ids": [
+        "T020",
+        "T021",
+        "T022"
+      ],
+      "commit_set": [
+        "e2d0b5a702825f868acecb049a301e0aeb49b3f4",
+        "59e2b912cc23d959923ea9afbee250631a951afd",
+        "759450f757ee8d06909e766b6133dae457f4e411"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (S6 boundary at 759450f; UV_PROJECT_ENVIRONMENT temp)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s6-lock.log",
+          "sha256": "8b3ec659c87aaa5ea8780a37a27977b9ea1efe274aa5a3a491273e745f5f6dad"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (S6 boundary at 759450f; system Python 3.11 + temp site-packages)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s6-tests.log",
+          "sha256": "285bf441ce83ce717f76eb7cfb35543121fdbea07485a387c481c26e0a8d94cd"
+        }
+      ]
+    },
+    "S7": {
+      "schema_version": 1,
+      "delivery_run": "personal-agent-baseline-20261205",
+      "slice": "S7",
+      "status": "pass",
+      "SLICE_PREFIX_CHECK": "pass",
+      "verified_head": "e1c0879f490afe9bc1a21093955de2bd7bedd4a1",
+      "base_head": "4511dc325c1652a57b6bdb188dc8be746465e477",
+      "execution_mode": "stacked",
+      "publication_mode": "stacked",
+      "publication_group": "P7",
+      "task_ids": [
+        "T023",
+        "T024",
+        "T025"
+      ],
+      "commit_set": [
+        "dd4ce20b7724d84bef2c405d359b8745f6c4b207",
+        "7b3f441f6dbe6fb7d34375f21f7e93444061739c",
+        "e1c0879f490afe9bc1a21093955de2bd7bedd4a1"
+      ],
+      "checks": [
+        {
+          "command": "uv lock --check --directory packages/apps/personal-agent --python 3.11 (S7 boundary at e1c0879; UV_PROJECT_ENVIRONMENT temp)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s7-lock.log",
+          "sha256": "b365e9395f562c4dd9f7742a789ccbd9f9e2f66f4df32470d4c13849840575b0"
+        },
+        {
+          "command": "python -m pytest packages/apps/personal-agent/tests -q (S7 boundary at e1c0879; system Python 3.11 + temp site-packages)",
+          "exit_code": 0,
+          "evidence": ".specify/delivery/personal-agent-baseline-20261205/runtime/s7-tests.log",
+          "sha256": "a81fc1c5d2f433ab6c7a7f46a841d386468972968217b6302b290ee47ea57c4d"
+        }
+      ]
+    }
+  }
+}

@@ -48,6 +48,37 @@ def test_mcp_extra_declares_agent_mcp_support() -> None:
     )
 
 
+def test_distribution_identity_and_console_script() -> None:
+    project = _project()
+    assert project["name"] == "spawn-join-personal-agent"
+    scripts = _as_dict(project["scripts"])
+    assert scripts == {
+        "spawn-join-personal-agent": "spawn_join_personal_agent.cli:main"
+    }
+
+
+def test_package_ships_py_typed_marker() -> None:
+    tool = _as_dict(_manifest()["tool"])
+    setuptools = _as_dict(tool["setuptools"])
+    package_data = _as_dict(setuptools["package-data"])
+    assert package_data["spawn_join_personal_agent"] == ["py.typed"]
+    marker = (
+        Path(__file__).resolve().parents[1]
+        / "src"
+        / "spawn_join_personal_agent"
+        / "py.typed"
+    )
+    assert marker.is_file()
+
+
+def test_mcp_extra_stays_optional() -> None:
+    project = _project()
+    dependencies = _as_list(project["dependencies"])
+    assert not any(str(item).startswith(("fastmcp", "mcp")) for item in dependencies)
+    extras = _as_dict(project["optional-dependencies"])
+    assert set(extras) == {"mcp"}
+
+
 def test_package_keeps_python_311_floor() -> None:
     assert _project()["requires-python"] == ">=3.11"
 

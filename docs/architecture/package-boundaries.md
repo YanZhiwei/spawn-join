@@ -59,7 +59,9 @@
             ├── spawn-join-agent-deepagents
             ├── spawn-join-agent-work
             ├── spawn-join-llm-provider-langchain
-            └── langgraph-checkpoint-sqlite
+            ├── croniter
+            ├── langgraph-checkpoint-sqlite
+            └── tzlocal
 
 spawn-join-llm-provider ──> spawn-join-core
                      ├──> spawn-join-common[validation]
@@ -171,3 +173,12 @@ Black/isort/Ruff/Pyright/pytest 只加入每包 dev group，不进入发布运�
 3. 公共 API、版本和安装方式是否改变；
 4. 需要新增或迁移的测试、构建和文档；
 5. 是否需要同步更新 [`repository-map.md`](repository-map.md)、README 和 AGENTS。
+
+
+## Personal Agent MVP host capabilities
+
+`spawn-join-personal-agent` owns `chat`, `memory`, `skills`, `schedule`, and `mcp list` on top of
+the work-item/HITL host. Memory/skills are confined to `<workspace>/memory` and
+`<workspace>/skills`; schedules persist in `data/schedules.db`; MCP is opt-in via `mcp.json`.
+`write_file`/`edit_file`/`delete` and every MCP tool are gated by default, `memory_write` is exempt,
+and `--auto-approve-tool` relaxes only existing named tools.
