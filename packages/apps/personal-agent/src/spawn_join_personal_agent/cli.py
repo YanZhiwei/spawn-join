@@ -30,6 +30,7 @@ from spawn_join_agent_deepagents import (
     ModelPurpose,
     pending_interrupts,
 )
+from spawn_join_agent_deepagents.mcp import McpLoadError
 
 from spawn_join_llm_provider import ConfigurationError
 from spawn_join_llm_provider_langchain import ModelCatalog
@@ -42,12 +43,13 @@ from .approvals import (
 )
 from .chat import ChatTurnResult, run_chat_turn
 from .config import AppConfig, default_data_dir
-from .errors import HostError
+from .errors import HostError, HostMcpError
 from .host import _workspace_path  # pyright: ignore[reportPrivateUsage]
 from .host import (
     HostSession,
     open_host_session,
 )
+from .mcp_host import open_mcp, report_lines, summary_line
 from .memory import MemoryStore, MemoryStoreError
 from .scheduler import Scheduler
 from .work.models import WorkItem, WorkStatus
@@ -200,6 +202,10 @@ def _build_parser() -> argparse.ArgumentParser:
     memory_path = memory_sub.add_parser("path", help="Print the topic path")
     memory_path.add_argument("id")
 
+    mcp = subparsers.add_parser("mcp", help="Inspect MCP services")
+    mcp_sub = mcp.add_subparsers(dest="mcp_command", required=True)
+    mcp_sub.add_parser("list", help="Show safe MCP service status")
+
     report = subparsers.add_parser("report", help="Show outcomes")
     report.add_argument(
         "--status",
@@ -228,10 +234,12 @@ def _app_config(args: argparse.Namespace) -> AppConfig:
     model_catalog = args.model_catalog
     if model_catalog is None:
         model_catalog = args.root / "model.yaml"
+    mcp_path = args.root / "mcp.json"
     return AppConfig(
         data_dir=args.root / "data",
         workspace_root=args.root / "workspace",
         model_catalog_path=model_catalog,
+        mcp_config_path=mcp_path if mcp_path.is_file() else None,
     )
 
 
@@ -290,6 +298,32 @@ def _due(config: AppConfig) -> int:
         _write(f"[{item.status.value}] {item.id} due={due} {item.goal[:60]}")
     _write(f"due: {len(items)} unfinished item(s)")
     return 0
+
+
+def _mcp(root: Path, args: argparse.Namespace) -> int:
+    if str(args.mcp_command) != "list":
+        raise HostError(f"mcp: unknown command: {args.mcp_command}")
+    path = root / "mcp.json"
+    if not path.is_file():
+        _write("mcp: not configured")
+        return 0
+
+    async def run() -> int:
+        async with open_mcp(path) as tools:
+            for line in report_lines(tools.report):
+                _write(line)
+            _write(summary_line(tools.report))
+        return 0
+
+    try:
+        return asyncio.run(run())
+    except HostMcpError as exc:
+        cause = exc.__cause__
+        if isinstance(cause, McpLoadError):
+            for line in report_lines(cause.report):
+                _write(line)
+            _write(summary_line(cause.report))
+        raise
 
 
 def _memory(root: Path, args: argparse.Namespace) -> int:
@@ -851,6 +885,8 @@ def main(
     try:
         if args.command == "memory":
             return _memory(Path(args.root), args)
+        if args.command == "mcp":
+            return _mcp(Path(args.root), args)
         config = _app_config(args)
         return _dispatch(config, bindings, args)
     except HostError as exc:

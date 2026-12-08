@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,7 +19,13 @@ from spawn_join_agent_deepagents import (
     ModelBindings,
     SkillsConfiguration,
 )
+from spawn_join_agent_deepagents.mcp import (
+    McpLoadReport,
+    McpServerReport,
+    McpTools,
+)
 from spawn_join_personal_agent import AppConfig, HostConfigError, HostSession
+from spawn_join_personal_agent.errors import HostMcpError
 from spawn_join_personal_agent.host import (
     open_host_session,
     strict_msgpack_serializer,
@@ -122,6 +130,228 @@ def test_reserved_memory_tool_names_are_rejected(
                 models=host_models,
                 tools=(collision,),
             )
+
+    asyncio.run(scenario())
+
+
+def _mcp_tools(
+    names: tuple[str, ...] = ("remote_search",),
+    *,
+    status: str = "ready",
+) -> McpTools:
+    def _echo(text: str) -> str:
+        return text
+
+    tools = tuple(
+        StructuredTool.from_function(
+            _echo,
+            name=name,
+            description=f"Echo {name}",
+        )
+        for name in names
+    )
+    report = McpLoadReport(
+        status=status,  # type: ignore[arg-type]
+        servers=(
+            McpServerReport(
+                name="remote",
+                required=False,
+                status="loaded" if status == "ready" else "failed",
+                tool_count=len(tools),
+                error_stage=None if status == "ready" else "connect",
+                error_code=None if status == "ready" else "timeout",
+            ),
+        ),
+        tool_count=len(tools),
+    )
+    return McpTools(
+        tools=tools,
+        toolsets={"supervisor": tools},
+        report=report,
+    )
+
+
+@asynccontextmanager
+async def _fake_mcp(
+    tools: McpTools,
+    entered: list[str],
+    exited: list[str],
+) -> AsyncGenerator[McpTools, None]:
+    entered.append("entered")
+    try:
+        yield tools
+    finally:
+        exited.append("exited")
+
+
+def _mcp_opener(
+    tools: McpTools,
+    entered: list[str],
+    exited: list[str],
+) -> Callable[[Path], AbstractAsyncContextManager[McpTools]]:
+    def _open(path: Path) -> AbstractAsyncContextManager[McpTools]:
+        del path
+        return _fake_mcp(tools, entered, exited)
+
+    return _open
+
+
+def _mcp_config(tmp_path: Path, host_config: AppConfig) -> AppConfig:
+    path = tmp_path / "mcp.json"
+    path.write_text('{"mcpServers": {}}', encoding="utf-8")
+    return replace(host_config, mcp_config_path=path)
+
+
+def test_mcp_session_holds_tools_and_cleans_up(
+    tmp_path: Path,
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        entered: list[str] = []
+        exited: list[str] = []
+        tools = _mcp_tools()
+        monkeypatch.setattr(
+            "spawn_join_personal_agent.host.open_mcp",
+            _mcp_opener(tools, entered, exited),
+        )
+        session = await _open_session(_mcp_config(tmp_path, host_config), host_models)
+        try:
+            assert "remote_search" in _tool_names(session)
+            assert session.mcp_report is tools.report
+            assert session.spec.interrupt_on is not None
+            assert session.spec.interrupt_on["remote_search"] is True
+            assert session.spec.interrupt_on["write_file"] is True
+            assert entered == ["entered"]
+            assert exited == []
+        finally:
+            await session.aclose()
+        assert exited == ["exited"]
+        await session.aclose()
+        assert exited == ["exited"]
+
+    asyncio.run(scenario())
+
+
+def test_mcp_auto_approve_subtracts_from_policy(
+    tmp_path: Path,
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        tools = _mcp_tools()
+        monkeypatch.setattr(
+            "spawn_join_personal_agent.host.open_mcp",
+            _mcp_opener(tools, [], []),
+        )
+        config = replace(
+            _mcp_config(tmp_path, host_config),
+            auto_approve_tools=("remote_search", "write_file"),
+        )
+        session = await _open_session(config, host_models)
+        try:
+            assert session.spec.interrupt_on == {
+                "edit_file": True,
+                "delete": True,
+            }
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_mcp_degraded_report_keeps_session(
+    tmp_path: Path,
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        tools = _mcp_tools(status="degraded")
+        monkeypatch.setattr(
+            "spawn_join_personal_agent.host.open_mcp",
+            _mcp_opener(tools, [], []),
+        )
+        session = await _open_session(_mcp_config(tmp_path, host_config), host_models)
+        try:
+            assert session.mcp_report is not None
+            assert session.mcp_report.status == "degraded"
+            assert "remote_search" in _tool_names(session)
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_mcp_required_failure_raises_and_cleans_stack(
+    tmp_path: Path,
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        exited: list[str] = []
+
+        @asynccontextmanager
+        async def failing() -> AsyncGenerator[McpTools, None]:
+            try:
+                raise HostMcpError("MCP service required: connect/timeout")
+                yield _mcp_tools()  # pragma: no cover
+            finally:
+                exited.append("exited")
+
+        def _failing(path: Path) -> AbstractAsyncContextManager[McpTools]:
+            del path
+            return failing()
+
+        monkeypatch.setattr(
+            "spawn_join_personal_agent.host.open_mcp",
+            _failing,
+        )
+        with pytest.raises(HostMcpError):
+            await _open_session(_mcp_config(tmp_path, host_config), host_models)
+        assert exited == ["exited"]
+
+    asyncio.run(scenario())
+
+
+def test_mcp_not_configured_does_not_open(
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        def unexpected(path: Path) -> AbstractAsyncContextManager[McpTools]:
+            del path
+            raise AssertionError("MCP must not open without config")
+
+        monkeypatch.setattr("spawn_join_personal_agent.host.open_mcp", unexpected)
+        session = await _open_session(host_config, host_models)
+        try:
+            assert session.mcp_report is None
+            assert "memory_write" in _tool_names(session)
+        finally:
+            await session.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_mcp_native_tool_name_collision_is_rejected(
+    tmp_path: Path,
+    host_config: AppConfig,
+    host_models: ModelBindings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        tools = _mcp_tools(names=("read_file",))
+        monkeypatch.setattr(
+            "spawn_join_personal_agent.host.open_mcp",
+            _mcp_opener(tools, [], []),
+        )
+        with pytest.raises(HostMcpError, match="native tools"):
+            await _open_session(_mcp_config(tmp_path, host_config), host_models)
 
     asyncio.run(scenario())
 

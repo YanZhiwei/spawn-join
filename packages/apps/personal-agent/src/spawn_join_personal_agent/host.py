@@ -11,8 +11,10 @@ session。凭据不经过这里：模型以已构造好的 ``BaseChatModel`` 实
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import aiosqlite
 from deepagents.backends import FilesystemBackend
@@ -33,9 +35,15 @@ from spawn_join_agent_deepagents import (
 
 from .approvals import default_gated_tool_policy
 from .config import AppConfig
-from .errors import HostConfigError
+from .errors import HostConfigError, HostMcpError
+from .mcp_host import approval_policy_for_mcp, open_mcp, supervisor_tools
 from .memory import MemoryStore, memory_tools
 from .skills import skills_configuration
+
+if TYPE_CHECKING:
+    from spawn_join_agent_deepagents.mcp import McpLoadReport
+
+_RESERVED_NATIVE_TOOLS = frozenset({"read_file", "ls", "glob", "grep"})
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are SpawnJoin Personal Agent. Use memory_write for durable, structured "
@@ -121,6 +129,34 @@ def _workspace_path(workspace_root: Path, candidate: Path, label: str) -> Path:
     return candidate
 
 
+async def _open_mcp_layer(
+    stack: AsyncExitStack, config: AppConfig
+) -> tuple[McpLoadReport | None, tuple[BaseTool, ...], Mapping[str, bool] | None]:
+    """Open MCP inside the host stack and compute its safe contribution."""
+
+    if config.mcp_config_path is None:
+        return None, (), None
+    mcp_tools = await stack.enter_async_context(open_mcp(config.mcp_config_path))
+    selected = supervisor_tools(mcp_tools)
+    native_collisions = sorted(
+        tool.name for tool in selected if tool.name in _RESERVED_NATIVE_TOOLS
+    )
+    if native_collisions:
+        raise HostMcpError(
+            "mcp tool name conflicts with native tools: " + ", ".join(native_collisions)
+        )
+    policy = approval_policy_for_mcp(
+        mcp_tools,
+        auto_approve=config.auto_approve_tools,
+    )
+    return mcp_tools.report, selected, policy
+
+
+def _duplicate_tool_names(tools: Sequence[BaseTool]) -> tuple[str, ...]:
+    names = [tool.name for tool in tools]
+    return tuple(sorted({name for name in names if names.count(name) > 1}))
+
+
 @dataclass(frozen=True, slots=True)
 class HostSession:
     """装配好的 supervisor 加上本宿主拥有的资源。
@@ -134,11 +170,17 @@ class HostSession:
     backend: FilesystemBackend
     checkpointer: AsyncSqliteSaver
     connection: aiosqlite.Connection
+    exit_stack: AsyncExitStack | None = None
+    mcp_report: McpLoadReport | None = None
 
     async def aclose(self) -> None:
-        """关闭宿主自有的 checkpointer 连接；可重复调用。"""
+        """关闭宿主自有的 checkpointer 与 MCP 资源；可重复调用。"""
 
-        await self.connection.close()
+        try:
+            await self.connection.close()
+        finally:
+            if self.exit_stack is not None:
+                await self.exit_stack.aclose()
 
 
 async def open_host_session(
@@ -197,27 +239,50 @@ async def open_host_session(
         prompt = (
             DEFAULT_SYSTEM_PROMPT if config.auto_memory else READ_ONLY_MEMORY_PROMPT
         )
-    backend = FilesystemBackend(root_dir=config.workspace_root, virtual_mode=True)
-    connection = await aiosqlite.connect(config.data_dir / "threads.db")
-    checkpointer = AsyncSqliteSaver(connection, serde=strict_msgpack_serializer())
-    gated = default_gated_tool_policy() if interrupt_on is None else interrupt_on
-    spec = SupervisorSpec(
-        models=models,
-        backend=backend,
-        permissions=workspace_permissions(),
-        interrupt_on=gated,
-        checkpointer=checkpointer,
-        tools=(*tools, *injected),
-        memory=resolved_memory,
-        skills=resolved_skills,
-        system_prompt=prompt,
-        name=name,
-    )
-    assembly = build_supervisor(spec)
+    stack = AsyncExitStack()
+    connection: aiosqlite.Connection | None = None
+    try:
+        mcp_report, mcp_selected, mcp_policy = await _open_mcp_layer(stack, config)
+        all_tools = (*tools, *injected, *mcp_selected)
+        duplicates = _duplicate_tool_names(all_tools)
+        if duplicates:
+            raise HostConfigError(
+                "tools: duplicate tool names: " + ", ".join(duplicates)
+            )
+        backend = FilesystemBackend(root_dir=config.workspace_root, virtual_mode=True)
+        connection = await aiosqlite.connect(config.data_dir / "threads.db")
+        checkpointer = AsyncSqliteSaver(connection, serde=strict_msgpack_serializer())
+        gated = (
+            interrupt_on
+            if interrupt_on is not None
+            else (mcp_policy if mcp_policy is not None else default_gated_tool_policy())
+        )
+        spec = SupervisorSpec(
+            models=models,
+            backend=backend,
+            permissions=workspace_permissions(),
+            interrupt_on=gated,
+            checkpointer=checkpointer,
+            tools=all_tools,
+            memory=resolved_memory,
+            skills=resolved_skills,
+            system_prompt=prompt,
+            name=name,
+        )
+        assembly = build_supervisor(spec)
+    except BaseException:
+        try:
+            if connection is not None:
+                await connection.close()
+        finally:
+            await stack.aclose()
+        raise
     return HostSession(
         spec=spec,
         assembly=assembly,
         backend=backend,
         checkpointer=checkpointer,
         connection=connection,
+        exit_stack=stack if config.mcp_config_path is not None else None,
+        mcp_report=mcp_report,
     )

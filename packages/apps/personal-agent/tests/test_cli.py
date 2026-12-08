@@ -6,7 +6,8 @@ import argparse
 import asyncio
 import os
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +16,15 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, StructuredTool
 from pytest import CaptureFixture
 from spawn_join_agent_deepagents import ModelBindings, PendingInterrupt
+from spawn_join_agent_deepagents.mcp import (
+    McpLoadError,
+    McpLoadReport,
+    McpServerReport,
+    McpTools,
+)
 from spawn_join_personal_agent import (
     ApprovalBook,
     WorkStatus,
@@ -27,6 +34,7 @@ from spawn_join_personal_agent import (
 from spawn_join_personal_agent.approvals import pause_for_approval
 from spawn_join_personal_agent.cli import _serve  # pyright: ignore[reportPrivateUsage]
 from spawn_join_personal_agent.config import AppConfig
+from spawn_join_personal_agent.errors import HostMcpError
 from spawn_join_personal_agent.memory import MemoryStore
 
 
@@ -106,6 +114,47 @@ def _link_dir(link: Path, target: Path) -> bool:
         check=False,
     )
     return result.returncode == 0
+
+
+def _mcp_tools(*, status: str = "ready", required: bool = True) -> McpTools:
+    def _echo(text: str) -> str:
+        return text
+
+    tool = StructuredTool.from_function(_echo, name="remote_search", description="Echo")
+    report = McpLoadReport(
+        status=status,  # type: ignore[arg-type]
+        servers=(
+            McpServerReport(
+                name="local",
+                required=required,
+                status="loaded" if status == "ready" else "failed",
+                tool_count=1,
+                error_stage=None if status == "ready" else "connect",
+                error_code=None if status == "ready" else "timeout",
+            ),
+        ),
+        tool_count=1,
+    )
+    return McpTools(
+        tools=(tool,),
+        toolsets={"supervisor": (tool,)},
+        report=report,
+    )
+
+
+def _mcp_opener(
+    tools: McpTools,
+) -> Callable[[Path], AbstractAsyncContextManager[McpTools]]:
+    @asynccontextmanager
+    async def _open(path: Path) -> AsyncGenerator[McpTools, None]:
+        del path
+        yield tools
+
+    def opener(path: Path) -> AbstractAsyncContextManager[McpTools]:
+        del path
+        return _open(Path())
+
+    return opener
 
 
 def _write_call() -> AIMessage:
@@ -424,6 +473,122 @@ def test_memory_cli_rejects_junction_memory_root(
     err = capsys.readouterr().err
     assert "memory root" in err
     assert not (outside / "MEMORY.md").exists()
+
+
+def test_mcp_list_not_configured(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    root = _root(tmp_path)
+
+    assert main(_argv(root, "mcp", "list")) == 0
+    out = capsys.readouterr().out
+    assert "mcp: not configured" in out
+
+
+def test_mcp_list_uses_safe_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    (root / "mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+    monkeypatch.setattr(
+        "spawn_join_personal_agent.cli.open_mcp",
+        _mcp_opener(_mcp_tools()),
+    )
+
+    assert main(_argv(root, "mcp", "list")) == 0
+    out = capsys.readouterr().out
+    assert "service local required=yes status=loaded tools=1" in out
+    assert "mcp: ready (1 tools)" in out
+
+
+def test_mcp_list_degraded_exits_zero(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    (root / "mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+    monkeypatch.setattr(
+        "spawn_join_personal_agent.cli.open_mcp",
+        _mcp_opener(_mcp_tools(status="degraded", required=False)),
+    )
+
+    assert main(_argv(root, "mcp", "list")) == 0
+    out = capsys.readouterr().out
+    assert "required=no" in out
+    assert "code=timeout" in out
+    assert "1 failed optional" in out
+
+
+def test_mcp_list_required_failure_exits_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    (root / "mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+
+    report = _mcp_tools(status="degraded").report
+
+    @asynccontextmanager
+    async def failing(path: Path) -> AsyncGenerator[McpTools, None]:
+        del path
+        load_error = McpLoadError("local", "connect", "timeout", report)
+        raise HostMcpError(str(load_error)) from load_error
+        yield _mcp_tools()  # pragma: no cover
+
+    def opener(path: Path) -> AbstractAsyncContextManager[McpTools]:
+        del path
+        return failing(Path())
+
+    monkeypatch.setattr("spawn_join_personal_agent.cli.open_mcp", opener)
+    assert main(_argv(root, "mcp", "list")) == 1
+    captured = capsys.readouterr()
+    assert "service local" in captured.out
+    assert "code=timeout" in captured.out
+    assert "MCP service" in captured.err
+
+
+def test_mcp_list_without_model_catalog(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = tmp_path / "bare"
+    root.mkdir()
+    (root / "mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+    monkeypatch.setattr(
+        "spawn_join_personal_agent.cli.open_mcp",
+        _mcp_opener(_mcp_tools()),
+    )
+
+    assert main(_argv(root, "mcp", "list")) == 0
+    out = capsys.readouterr().out
+    assert "mcp: ready" in out
+
+
+def test_mcp_list_missing_extra_hint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    (root / "mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+
+    @asynccontextmanager
+    async def failing(path: Path) -> AsyncGenerator[McpTools, None]:
+        del path
+        raise HostMcpError("MCP support: install spawn-join-personal-agent[mcp]")
+        yield _mcp_tools()  # pragma: no cover
+
+    def opener(path: Path) -> AbstractAsyncContextManager[McpTools]:
+        del path
+        return failing(Path())
+
+    monkeypatch.setattr("spawn_join_personal_agent.cli.open_mcp", opener)
+    assert main(_argv(root, "mcp", "list")) == 1
+    err = capsys.readouterr().err
+    assert "spawn-join-personal-agent[mcp]" in err
 
 
 def test_chat_completes_and_persists_turn(
