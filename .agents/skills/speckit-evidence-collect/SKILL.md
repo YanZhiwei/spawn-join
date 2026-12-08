@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: evidence:commands/speckit.evidence.collect.md
-  version: 0.7.2
+  version: 0.7.3
 ---
 
 # Delivery Evidence

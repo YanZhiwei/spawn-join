@@ -32,7 +32,8 @@
 - 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.4.5，Bundle 最低要求 1.2.3），
   使用 v0.7.0 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.4.5 实际安装随包补丁 1.0.2，
   Bundle 记录同时保留请求 pin 与实际版本。
-- 当前交付组件由 v0.7.0 Bundle 管理；逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
+- 交付组件由 Bundle 管理，当前固定版本见[安装说明](../../development/spec-kit-delivery.md#固定版本与实际安装方式)。
+  逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
   v0.5.0 于 2026-11-26 安装后随 `811f665` 一并提交但未同步本文档，本次升级按实际 registry、
   组件文件和固定 Tag 核对后补齐记录。
 - OpenCode 作为当前默认集成，Codex Delivery Skills 与 OpenCode 命令均由安装器注册；
@@ -192,3 +193,5 @@ Codex 为 48 个 `speckit-*` Skills。上游 46 项 runtime、11 项 outcome、5
 - 2026-11-29：按维护者要求升级固定 Release 至 v0.7.0，补齐 v0.5.0–v0.7.0 的差异记录并
   恢复 Codex/OpenCode 双宿主登记。组件、Workflow、配置键和授权边界不变；发布资产、
   逐文件一致性、受保护配置和上游回归结果见 [v0.7.0 安装记录](../../../harness/evidence/delivery-v070-upgrade.md)。
+- 2026-12-08：经隔离演练，从 v0.7.2 升至固定 Release v0.7.3。双宿主入口、项目配置和
+  本地运行记录的复核结果见 [v0.7.3 安装记录](../../../harness/evidence/delivery-v073-upgrade.md)。
