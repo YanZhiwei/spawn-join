@@ -1,9 +1,43 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: personal-agent-baseline-20261205
+- **lane**: feature
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 131
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/131
+- **reviewed_head**: 6caf32e319a718d601acc6b5a178df4b359362ec
+- **original_pr_head**: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 3238888ec0561b91eb45e033e35c6699b45c3dd7
+- **merged_revision**: 634f03b1b9178e6b73c2169b3f9538c6e4f5e95a
+- **effective_head**: 634f03b1b9178e6b73c2169b3f9538c6e4f5e95a
+- **merged_at**: 2026-12-07T17:22:35Z
+- **observed_at**: 2026-12-07T17:25:28.119928Z
+- **outcome_recorded_at**: 2026-12-07T17:25:28.119928Z
+- **verification_file**: .specify/delivery/personal-agent-baseline-20261205/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 delivery_run: personal-agent-baseline-20261205
 lane: feature
 evidence_path: .specify/delivery/personal-agent-baseline-20261205/evidence.md
 base_revision: 4511dc325c1652a57b6bdb188dc8be746465e477
 reviewed_head: 6caf32e319a718d601acc6b5a178df4b359362ec
-original_pr_head: pending
+original_pr_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+published_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+reviewed_diff_archive: .specify/delivery/personal-agent-baseline-20261205/runtime/published-diff.patch
+reviewed_diff_archive_sha256: 5990b6754ae8e7f461c057b5c2e9d11776b3d863b669552a2e7bedfaaca8686b
+reviewed_diff_archive_base: 3238888ec0561b91eb45e033e35c6699b45c3dd7
+reviewed_diff_archive_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+reviewed_diff_archive_reviewed_head: 6caf32e319a718d601acc6b5a178df4b359362ec
 content_fingerprint: aba9de71843012849a0ec83b4afc20a319c8d75cbe59988f917915dc79426c3e
 requirements_fingerprint: 4f5a7581e5f1e1504cd2b09c4795d7302c1123522b97160ede9a3e93c9ac8c34
 method_identity: delivery-native-review-v1 + independent-subagent
