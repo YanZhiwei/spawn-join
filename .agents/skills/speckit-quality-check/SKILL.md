@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: quality:commands/speckit.quality.check.md
-  version: 0.7.2
+  version: 0.7.3
 ---
 
 # Project Quality Check

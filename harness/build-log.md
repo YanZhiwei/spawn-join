@@ -1304,3 +1304,10 @@ Codex/OpenCode 双宿主登记。10 个发布资产的 SHA-256 均与 Release �
 Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode 有 48 个命令。
 8 份项目 `*-config.yml` 和 `auto_execute_hooks: false` 保留；已有本地 Delivery 记录未动。
 安装过程、配置哈希、宿主状态与限制见[本次安装记录](evidence/delivery-v072-upgrade.md)。
+
+## 2026-12-08 — Spec Kit Delivery v0.7.3
+
+先在隔离检出中演练，再通过固定 Release 将项目 Bundle 从 v0.7.2 更新到 v0.7.3。
+核对了 10 个发布 ZIP 的 SHA-256、13 个组件、双宿主入口及受保护文件哈希。OpenCode
+继续作为默认宿主。安装命令、检查、既有工作区问题和验证边界见
+[本次安装记录](evidence/delivery-v073-upgrade.md)。
