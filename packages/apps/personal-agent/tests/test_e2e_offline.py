@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import BaseTool
 from pytest import CaptureFixture
 from spawn_join_agent_deepagents import ModelBindings
 from spawn_join_personal_agent import (
@@ -16,6 +20,7 @@ from spawn_join_personal_agent import (
     WorkStore,
     main,
 )
+from spawn_join_personal_agent.memory import MemoryStore
 
 
 def _root(tmp_path: Path) -> Path:
@@ -54,6 +59,160 @@ def _write_call(file_path: str) -> AIMessage:
             }
         ],
     )
+
+
+class RecordingScriptedModel(BaseChatModel):
+    """记录每次模型调用消息，并按脚本返回响应。"""
+
+    responses: list[AIMessage]
+    index: int = 0
+    seen: list[list[BaseMessage]] = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "e2e-recording-scripted"
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        del stop, run_manager, kwargs
+        self.seen.append(list(messages))
+        response = self.responses[min(self.index, len(self.responses) - 1)]
+        self.index += 1
+        return ChatResult(generations=[ChatGeneration(message=response)])
+
+    def bind_tools(
+        self,
+        tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool],
+        *,
+        tool_choice: Any | None = None,
+        **kwargs: Any,
+    ) -> BaseChatModel:
+        del tools, tool_choice, kwargs
+        return self
+
+
+def _memory_read_call(note_id: str) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "memory_read",
+                "args": {"id": note_id},
+                "id": "call-memory-read",
+                "type": "tool_call",
+            }
+        ],
+    )
+
+
+def _memory_call() -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "memory_write",
+                "args": {
+                    "type": "user",
+                    "title": "Prefer concise bullets",
+                    "content": "Prefer concise bullet points.",
+                },
+                "id": "call-memory-1",
+                "type": "tool_call",
+            }
+        ],
+    )
+
+
+def test_us2_chat_memory_restart_and_no_conversation_summary(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_memory_call(), AIMessage(content="noted")])
+    )
+    _feed_input(monkeypatch, ["remember my preference", "/exit"])
+    assert main(_argv(root, "chat", "--thread", "demo-memory"), bindings=bindings) == 0
+    out = capsys.readouterr().out
+    assert "noted" in out
+
+    store = MemoryStore(root / "workspace" / "memory")
+    notes = store.list_notes()
+    assert len(notes) == 1
+    note = notes[0]
+    assert store.index_path.is_file()
+    assert store.history(note.id)
+    for path in store.root.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            assert "remember my preference" not in text
+
+    recording = RecordingScriptedModel(
+        responses=[
+            _memory_read_call(note.id),
+            AIMessage(content="welcome back"),
+        ]
+    )
+    restart = make_models(recording)
+    _feed_input(monkeypatch, ["again", "/exit"])
+    assert main(_argv(root, "chat", "--thread", "demo-memory"), bindings=restart) == 0
+    out = capsys.readouterr().out
+    assert "welcome back" in out
+    assert store.read(note.id).body == note.body
+    assert any(note.body in str(message.content) for message in recording.seen[-1])
+
+    with WorkStore(root / "data" / "work.db") as work:
+        first = work.get_by_idempotency_key("chat:demo-memory:1")
+        second = work.get_by_idempotency_key("chat:demo-memory:2")
+        assert first is not None
+        assert second is not None
+        assert first.status is WorkStatus.COMPLETED
+        assert second.status is WorkStatus.COMPLETED
+        assert first.thread_id == "demo-memory"
+        assert second.thread_id == "demo-memory"
+
+
+def test_us2_memory_rollback_is_visible_to_next_session(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = _root(tmp_path)
+    bindings = make_models(
+        make_sequence_model([_memory_call(), AIMessage(content="noted")])
+    )
+    _feed_input(monkeypatch, ["remember", "/exit"])
+    assert (
+        main(_argv(root, "chat", "--thread", "demo-rollback"), bindings=bindings) == 0
+    )
+
+    store = MemoryStore(root / "workspace" / "memory")
+    note = store.list_notes()[0]
+    store.write("user", note.title, "Updated preference body.")
+    rolled = store.rollback(note.id, 1)
+    assert rolled.version == 3
+
+    recording = RecordingScriptedModel(
+        responses=[
+            _memory_read_call(note.id),
+            AIMessage(content="rolled back"),
+        ]
+    )
+    restart = make_models(recording)
+    _feed_input(monkeypatch, ["again", "/exit"])
+    assert main(_argv(root, "chat", "--thread", "demo-rollback"), bindings=restart) == 0
+    assert store.read(note.id).body == note.body
+    assert store.index_path.read_text(encoding="utf-8").count(note.id) == 1
+    assert any(note.body in str(message.content) for message in recording.seen[-1])
 
 
 def test_us1_accept_run_report_completes(
