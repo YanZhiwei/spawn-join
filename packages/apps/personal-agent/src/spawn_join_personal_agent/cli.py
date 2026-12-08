@@ -1,8 +1,8 @@
 """个人智能体宿主的命令行接口。
 
-六个子命令驱动可持久化的工作回路：``accept`` 录入目标，``due`` 列出
+七个子命令驱动可持久化的工作回路：``accept`` 录入目标，``due`` 列出
 未完成项，``run`` 执行一个有界调度周期（先恢复被中断的运行），
-``serve`` 常驻执行并在 SIGINT/SIGTERM 时优雅停止，``report`` 展示结果，
+``serve`` 常驻执行并在 SIGINT/SIGTERM 时优雅停止，``chat`` 启动或继续对话（``--thread`` 共用 checkpointer），``report`` 展示结果，
 ``approve`` 列出或决定 pending 的 HITL 请求。
 模型绑定是宿主自有的资源：默认从模型目录构造（ADR-0008 环境边界），
 ``main`` 的 ``bindings`` 参数是离线/替代执行的显式注入接缝。
@@ -34,7 +34,13 @@ from spawn_join_agent_deepagents import (
 from spawn_join_llm_provider import ConfigurationError
 from spawn_join_llm_provider_langchain import ModelCatalog
 
-from .approvals import ApprovalBook, apply_decision, pause_for_approval
+from .approvals import (
+    ApprovalBook,
+    ApprovalRecord,
+    apply_decision,
+    pause_for_approval,
+)
+from .chat import ChatTurnResult, run_chat_turn
 from .config import AppConfig, default_data_dir
 from .errors import HostError
 from .host import HostSession, open_host_session
@@ -154,6 +160,23 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Stop after N cycles (smoke/testing bound; default runs until stopped)",
+    )
+
+    chat = subparsers.add_parser("chat", help="Start or resume a conversation")
+    chat.add_argument(
+        "--thread",
+        default=None,
+        help="Checkpointer thread id; defaults to a fresh UUID",
+    )
+    chat.add_argument(
+        "--supervisor-model",
+        default="supervisor",
+        help="Catalog entry used for the supervisor purpose",
+    )
+    chat.add_argument(
+        "--worker-model",
+        default="worker",
+        help="Catalog entry used for the worker purpose",
     )
 
     report = subparsers.add_parser("report", help="Show outcomes")
@@ -483,6 +506,251 @@ async def _approve(
     return 0
 
 
+def _stream_chunk(text: str) -> None:
+    """原样输出一段流式 assistant 文本并立即刷新。"""
+
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+class _ChatSink:
+    """收集一轮流式文本，同时原样输出到终端。"""
+
+    def __init__(self) -> None:
+        self.chunks: list[str] = []
+
+    def __call__(self, text: str) -> None:
+        self.chunks.append(text)
+        _stream_chunk(text)
+
+
+class _ChatState:
+    """一次 chat 进程内跨轮次保留的失败标记。"""
+
+    def __init__(self) -> None:
+        self.failed = False
+
+
+def _ask_approval(record: ApprovalRecord) -> str | None:
+    """显示待审批动作并读取 inline 决定；EOF 返回 None。"""
+
+    _write(f"approval required: {record.id}")
+    for index, action in enumerate(record.actions, start=1):
+        _write(f"  {index}. {action.get('name', '?')}")
+    while True:
+        try:
+            answer = input("approve/reject> ")
+        except EOFError:
+            return None
+        normalized = answer.strip().lower()
+        if normalized in {"a", "approve", "y", "yes"}:
+            return "approve"
+        if normalized in {"r", "reject", "n", "no"}:
+            return "reject"
+        if normalized in {"/exit", "exit", "quit"}:
+            return None
+        _write("please answer 'approve' or 'reject'")
+
+
+def _pending_for_item(book: ApprovalBook, work_item_id: str) -> ApprovalRecord | None:
+    records = [
+        record for record in book.pending() if record.work_item_id == work_item_id
+    ]
+    return records[-1] if records else None
+
+
+async def _resolve_approval(
+    session: HostSession,
+    store: WorkStore,
+    book: ApprovalBook,
+    record: ApprovalRecord,
+    state: _ChatState,
+) -> str:
+    """inline 决定一个审批；批准后继续运行直到下次暂停或完成。"""
+
+    current = record
+    while True:
+        decision = _ask_approval(current)
+        if decision is None:
+            return "exit"
+        if decision == "reject":
+            apply_decision(
+                store,
+                book,
+                record_id=current.id,
+                work_item_id=current.work_item_id,
+                approve=False,
+                message="rejected interactively",
+            )
+            _write(f"rejected {current.work_item_id}: no action executed")
+            return "rejected"
+        command = apply_decision(
+            store,
+            book,
+            record_id=current.id,
+            work_item_id=current.work_item_id,
+            approve=True,
+        )
+        try:
+            outcome = await _drive_to_outcome(
+                session,
+                store,
+                book,
+                item_id=current.work_item_id,
+                thread_id=current.thread_id,
+                invoke_input=command,
+            )
+        except asyncio.CancelledError:
+            store.mark(current.work_item_id, WorkStatus.QUEUED)
+            raise
+        except Exception as exc:
+            state.failed = True
+            failed = store.mark(
+                current.work_item_id,
+                WorkStatus.FAILED,
+                failure_category=type(exc).__name__,
+            )
+            _write(
+                f"chat: turn failed: {failed.failure_category or 'error'}",
+                error=True,
+            )
+            return "failed"
+        _write(f"approved {current.work_item_id}: {outcome}")
+        if outcome == "completed":
+            item = store.get(current.work_item_id)
+            if item is not None and item.result_summary:
+                _write(item.result_summary)
+        if outcome != "paused":
+            return outcome
+        next_record = _pending_for_item(book, current.work_item_id)
+        if next_record is None:
+            raise HostError("chat: approval pause without a pending record")
+        current = next_record
+
+
+async def _resolve_thread_approvals(
+    session: HostSession,
+    store: WorkStore,
+    book: ApprovalBook,
+    thread_id: str,
+    state: _ChatState,
+) -> bool:
+    """处理该 thread 在重启前遗留的 pending 审批；False 表示用户退出。"""
+
+    for record in [item for item in book.pending() if item.thread_id == thread_id]:
+        item = store.get(record.work_item_id)
+        if item is None or item.status is not WorkStatus.WAITING_APPROVAL:
+            book.record_decision(record.id, "rejected")
+            _write(f"chat: closed stale approval {record.id}")
+            continue
+        outcome = await _resolve_approval(session, store, book, record, state)
+        if outcome == "exit":
+            return False
+    return True
+
+
+async def _handle_turn_result(
+    session: HostSession,
+    store: WorkStore,
+    book: ApprovalBook,
+    result: ChatTurnResult,
+    sink: _ChatSink,
+    state: _ChatState,
+) -> bool:
+    """展示一轮结果并处理 inline 审批；False 表示用户退出。"""
+
+    if result.output and not sink.chunks:
+        _write(result.output)
+    else:
+        _write("")
+    if result.sink_error:
+        _write(f"chat: display error: {result.sink_error}", error=True)
+    if result.status is WorkStatus.FAILED:
+        state.failed = True
+        _write(
+            f"chat: turn failed: {result.failure_category or 'error'}",
+            error=True,
+        )
+        return True
+    if result.status is WorkStatus.WAITING_APPROVAL:
+        if result.approval is None:
+            raise HostError("chat: missing approval record")
+        outcome = await _resolve_approval(session, store, book, result.approval, state)
+        return outcome != "exit"
+    return True
+
+
+async def _chat_turn_loop(
+    session: HostSession,
+    store: WorkStore,
+    book: ApprovalBook,
+    thread_id: str,
+    state: _ChatState,
+) -> None:
+    while True:
+        try:
+            message = input("you> ")
+        except EOFError:
+            return
+        if message.strip() == "/exit":
+            return
+        if not message.strip():
+            continue
+        sink = _ChatSink()
+        result = await run_chat_turn(
+            session,
+            store,
+            book,
+            thread_id=thread_id,
+            message=message,
+            on_text=sink,
+        )
+        if not await _handle_turn_result(session, store, book, result, sink, state):
+            return
+
+
+async def _chat(
+    config: AppConfig,
+    bindings: ModelBindings | None,
+    args: argparse.Namespace,
+) -> int:
+    models = bindings if bindings is not None else _catalog_bindings(config, args)
+    thread_arg = args.thread
+    if thread_arg is not None and not str(thread_arg).strip():
+        raise HostError("--thread: must be a non-empty string")
+    thread_id = str(thread_arg) if thread_arg else uuid.uuid4().hex
+    state = _ChatState()
+    with (
+        WorkStore(config.data_dir / "work.db") as store,
+        ApprovalBook(config.data_dir / "approvals.db") as book,
+    ):
+        session = await open_host_session(
+            config, models=models, interrupt_on=_GATED_TOOLS
+        )
+        try:
+            _write(f"chat: thread={thread_id}")
+            if not await _resolve_thread_approvals(
+                session, store, book, thread_id, state
+            ):
+                return 1 if state.failed else 0
+            await _chat_turn_loop(session, store, book, thread_id, state)
+        finally:
+            await session.aclose()
+    return 1 if state.failed else 0
+
+
+def _run_chat_interactive(
+    config: AppConfig,
+    bindings: ModelBindings | None,
+    args: argparse.Namespace,
+) -> int:
+    try:
+        return asyncio.run(_chat(config, bindings, args))
+    except KeyboardInterrupt:
+        _write("personal-agent: chat interrupted", error=True)
+        return 130
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -508,6 +776,8 @@ def main(
             except KeyboardInterrupt:
                 _write("personal-agent: stopped")
                 return 130
+        if args.command == "chat":
+            return _run_chat_interactive(config, bindings, args)
         if args.command == "approve":
             return asyncio.run(_approve(config, bindings, args))
     except HostError as exc:
