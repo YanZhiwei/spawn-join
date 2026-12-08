@@ -31,13 +31,7 @@ lane: feature
 evidence_path: .specify/delivery/personal-agent-baseline-20261205/evidence.md
 base_revision: 4511dc325c1652a57b6bdb188dc8be746465e477
 reviewed_head: 6caf32e319a718d601acc6b5a178df4b359362ec
-original_pr_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
-published_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
-reviewed_diff_archive: .specify/delivery/personal-agent-baseline-20261205/runtime/published-diff.patch
-reviewed_diff_archive_sha256: 5990b6754ae8e7f461c057b5c2e9d11776b3d863b669552a2e7bedfaaca8686b
-reviewed_diff_archive_base: 3238888ec0561b91eb45e033e35c6699b45c3dd7
-reviewed_diff_archive_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
-reviewed_diff_archive_reviewed_head: 6caf32e319a718d601acc6b5a178df4b359362ec
+original_pr_head: pending
 content_fingerprint: aba9de71843012849a0ec83b4afc20a319c8d75cbe59988f917915dc79426c3e
 requirements_fingerprint: 4f5a7581e5f1e1504cd2b09c4795d7302c1123522b97160ede9a3e93c9ac8c34
 method_identity: delivery-native-review-v1 + independent-subagent
@@ -104,3 +98,13 @@ store full conversation summaries.
 
 Revert the seven slice commits / squash commits in reverse order. No destructive migration was
 applied; schedules, approvals, memory, and work data are additive and can remain on disk.
+
+## Close proof
+
+published_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+reviewed_diff_archive: .specify/delivery/personal-agent-baseline-20261205/runtime/published-diff.patch
+reviewed_diff_archive_sha256: 5990b6754ae8e7f461c057b5c2e9d11776b3d863b669552a2e7bedfaaca8686b
+reviewed_diff_archive_base: 3238888ec0561b91eb45e033e35c6699b45c3dd7
+reviewed_diff_archive_head: a78b654ce45fec73c0dc7bbd61877067d9b4dcb6
+reviewed_diff_archive_reviewed_head: 6caf32e319a718d601acc6b5a178df4b359362ec
+
