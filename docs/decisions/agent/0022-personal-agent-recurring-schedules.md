@@ -85,7 +85,7 @@ schedules(
 ### 入口与所有权
 
 - app 拥有 `ScheduleStore`/`ScheduleService`；`agent-work` 继续拥有 durable queue 语义。
-- `run`/`serve` 每周期先 `ScheduleService.tick()` 再 `Scheduler.run_due()`。
+- `run`/`serve` 通过 `Scheduler.run_due()` 执行调度周期；该入口先调用 `ScheduleService.tick()`，再执行到期工作项。
 - CLI 新增 `schedule add/list/show/pause/resume/remove`；`accept` 保持一次性。
 - 不改变 `agent-work` 公共 API；不实现 Postgres/MQ/多机。
 
@@ -123,16 +123,23 @@ schedules(
 
 ## Verification and implementation status
 
-本 ADR 为 **Proposed**，尚未实现。计划验证：
+<!-- ADR-0022-IMPLEMENTATION-BEGIN -->
+- 实现状态：已随 Personal Agent MVP 的 [#131](https://github.com/YanZhiwei/spawn-join/pull/131) 合入。
+- 已核验合并提交：`634f03b1b9178e6b73c2169b3f9538c6e4f5e95a`。
+- 本次验证：[交付 Evidence](../../../.specify/delivery/personal-agent-baseline-20261205/evidence.md)。
+<!-- ADR-0022-IMPLEMENTATION-END -->
 
-- `test_schedule.py`：`at/every/cron` 下一次/最新 due、DST、默认/显式时区、固定节拍；
-- `test_schedule_store.py`：schema/迁移、幂等、重叠抑制、重启、skipped_count、旧 DB；
-- CLI tests：add/list/show/pause/resume/remove、退出码、report；
-- 端到端：fake clock 推进、run/serve、重启恢复、失败后继续。
+调度语义与独立 SQLite 计划存储见 [schedule.py](../../../packages/apps/personal-agent/src/spawn_join_personal_agent/schedule.py)，
+工作项持久化见 [work/store.py](../../../packages/apps/personal-agent/src/spawn_join_personal_agent/work/store.py)。
+维护者的采纳状态仍为 **Proposed**。实际交付范围和外部集成限制见上方 Evidence。
 
-实现与证据将在本 Feature 的后续阶段补充；本 ADR 不把计划写成已验证结果。
+- [调度服务测试](../../../packages/apps/personal-agent/tests/test_schedule.py)中的 `test_tick_creates_latest_occurrence_and_counts_earlier_skipped` 核对漏跑只补最新一次、其余计入跳过以及节拍锚点。
+- 同一文件的 `test_tick_is_idempotent_across_restart_and_coalesces_after_overlap` 核对重启去重、未完成工作项抑制后续派发，以及完成后只补最新一次。
+- `test_at_stays_enabled_without_redispatch_until_terminal` 核对一次性计划入队、运行、等待审批时保持启用且只派发一次，成功或失败后随结果一起停用。以上调度回归由 [Quality Gate](../../development/quality-gates.md#adr-0022-review)检查实际执行结果；[离线 CLI 回归](../../../packages/apps/personal-agent/tests/test_e2e_offline.py)覆盖批准、拒绝和通过 `chat` 恢复待审批工作项。
+- [调度存储测试](../../../packages/apps/personal-agent/tests/test_schedule_store.py)覆盖时区、DST、固定节拍和计划库隔离；[离线端到端测试](../../../packages/apps/personal-agent/tests/test_e2e_offline.py)覆盖假时钟推进和重启后的漏跑合并。
 
 ## Revision history
 
 - 2026-12-06：根据用户 Q4–Q5 决定和 nanobot/ShibaClaw/CowAgent 证据，提出独立 schedules 表、
   occurrence work item、固定节拍和漏跑合并；状态 Proposed。
+- 2026-12-09：补记已合入的实现入口和回归证据，并将两项调度回归纳入 Quality Gate 核验。

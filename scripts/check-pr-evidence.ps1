@@ -6,13 +6,15 @@ Check the shared evidence named by a GitHub pull_request event against its actua
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EventPath,
-    [string]$Root = (Split-Path -Parent $PSScriptRoot)
+    [string]$Root = (Split-Path -Parent $PSScriptRoot),
+    [string]$OriginalPullRequestPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'evidence-records.ps1')
+. (Join-Path $PSScriptRoot 'close-adr-0022.ps1')
 
 function Get-PublicationFields {
     param([string]$Body)
@@ -35,17 +37,6 @@ function Get-PublicationFields {
         if (-not $fields[$key]) { throw "Missing Delivery-$key declaration in the PR body." }
     }
     return $fields
-}
-
-function Get-TreeBlob {
-    param([string]$Revision, [string]$Path)
-    $entry = & git -C $Root ls-tree --full-tree $Revision -- $Path
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read Git tree $Revision." }
-    if (-not $entry) { return '' }
-    if ($entry -cnotmatch '^100(?:644|755) blob ([0-9a-f]{40})\t') {
-        throw "Missing regular evidence file at $Revision / $Path."
-    }
-    return $Matches[1]
 }
 
 $event = Get-Content -LiteralPath $EventPath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
@@ -72,12 +63,21 @@ if ($nativePath) {
 
 $mergeBase = & git -C $Root merge-base $base $head
 if ($LASTEXITCODE -ne 0 -or -not $mergeBase) { throw 'Cannot resolve the PR merge base. Fetch both event revisions.' }
+
+# Check the actual layer diff, including removed or moved paths.
+& git -C $Root diff --quiet --no-ext-diff --no-textconv --no-renames $mergeBase $head -- @schedulePaths
+if ($LASTEXITCODE -gt 1) { throw 'Cannot determine the ADR-0022 scope for this PR.' }
+$requiresScheduleReview = $LASTEXITCODE -eq 1
+if ($requiresScheduleReview -and -not $nativePath) {
+    throw 'Changes affecting ADR-0022 require the Delivery run evidence.'
+}
+
 if ($publication.Stack -ceq 'stacked') {
     if (-not $nativePath) { throw 'A Delivery stack must name its canonical run evidence.' }
     $mapPath = ".specify/delivery/$run/publication-branches.txt"
-    $map = Get-TreeBlob $head $mapPath
+    $map = Get-TreeBlob $Root $head $mapPath
     if (-not $map) { throw "Missing approved publication branches in the PR head at $mapPath." }
-    $priorMap = Get-TreeBlob $mergeBase $mapPath
+    $priorMap = Get-TreeBlob $Root $mergeBase $mapPath
     if ($priorMap -and $priorMap -cne $map) { throw 'This layer must use the previously published branch order.' }
     $layers = @(& git -C $Root cat-file blob $map)
     if ($LASTEXITCODE -ne 0) { throw "Cannot read $mapPath." }
@@ -91,7 +91,11 @@ if ($publication.Stack -ceq 'stacked') {
     if ($layers.Count -lt 2 -or -not $seen.Contains($branch)) {
         throw 'The publication map must include the actual PR source branch and at least two layers.'
     }
-    if ($layers[-1] -cne $branch) {
+    if ($layers[-1] -cne $branch -and -not $requiresScheduleReview) {
+        $layerEvidence = Get-TreeBlob $Root $head $path
+        if ($layerEvidence -and (Split-DeliveryEvidence (Get-TreeText $Root $layerEvidence)).Outcome) {
+            throw 'Close must use a single follow-up PR.'
+        }
         Write-Host "Intermediate PR ($branch). The final PR ($($layers[-1])) must publish $path."
         return
     }
@@ -99,22 +103,22 @@ if ($publication.Stack -ceq 'stacked') {
     throw 'Delivery-Stack must be single or stacked.'
 }
 
-$blob = Get-TreeBlob $head $path
+$blob = Get-TreeBlob $Root $head $path
 if (-not $blob) { throw "Missing regular evidence file in PR head $head at $path." }
-$previous = Get-TreeBlob $mergeBase $path
+$previous = Get-TreeBlob $Root $mergeBase $path
 if ($previous -ceq $blob) { throw "The PR must add or update its own evidence: $path." }
-$record = (& git -C $Root cat-file blob $blob) -join "`n"
-if ($LASTEXITCODE -ne 0 -or -not $record) { throw "Cannot read evidence blob $blob." }
+$record = Get-TreeText $Root $blob
 $parts = Split-DeliveryEvidence $record
 $snapshot = $parts.History
 $fields = Get-EvidenceFields $snapshot
 $closed = $nativePath -and $null -ne $parts.Outcome
 if ($closed) {
-    # A follow-up may publish the original run's Close result, including a historical
-    # recovery. That result cannot serve as the acceptance record for other changes.
+    if ($publication.Stack -cne 'single') { throw 'Close must use a single follow-up PR.' }
     $changes = @(& git -C $Root diff --name-only --no-renames $mergeBase $head)
-    if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 1 -or $changes[0] -cne $path) {
-        throw 'A closed run can only be cited by a follow-up changing that evidence file alone.'
+    $updatesAdr = $changes -ccontains $adr0022Path
+    if ($LASTEXITCODE -ne 0 -or $changes -cnotcontains $path -or
+        @($changes | Where-Object { $_ -cne $path -and $_ -cne $adr0022Path }).Count) {
+        throw 'Close may only change its Evidence and the linked ADR-0022 implementation block.'
     }
     $outcome = $parts.Outcome
     $statusByOutcome = @{ merged = 'delivered'; closed = 'abandoned'; superseded = 'superseded' }
@@ -144,12 +148,29 @@ if ($closed) {
         $outcome['merged_revision'] -ne 'null' -or $outcome['effective_head'] -ne 'null' -or $outcome['merged_at'] -ne 'null')) {
         throw 'Abandoned Close requires the original PR reference and null merge fields.'
     }
+    $oldFields = @{}
     if ($previous) {
-        $oldRecord = (& git -C $Root show "${mergeBase}:$path") -join "`n"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not read the previous evidence.' }
-        $oldHistory = (Split-DeliveryEvidence $oldRecord).History
-        if (-not $snapshot.Contains($oldHistory, [StringComparison]::Ordinal)) {
+        $oldParts = Split-DeliveryEvidence (Get-TreeText $Root $previous)
+        $oldFields = Get-EvidenceFields $oldParts.History
+        if (-not $snapshot.Contains($oldParts.History, [StringComparison]::Ordinal)) {
             throw 'Close must preserve the previously published validation history.'
+        }
+    }
+    $hasAdrReview = $oldFields['adr_0022_review'] -ceq 'pass' -or $fields['adr_0022_review'] -ceq 'pass'
+    if (-not $hasAdrReview -and $outcome['outcome'] -ceq 'merged' -and $base -cne $mergeBase) {
+        $targetBlob = Get-TreeBlob $Root $base $path
+        if ($targetBlob) {
+            $targetFields = Get-EvidenceFields (Split-DeliveryEvidence (Get-TreeText $Root $targetBlob)).History
+            $hasAdrReview = $targetFields['adr_0022_review'] -ceq 'pass'
+        }
+    }
+    if ($updatesAdr -or ($outcome['outcome'] -ceq 'merged' -and $hasAdrReview)) {
+        $expected = Get-CloseAdr0022ExpectedText -Root $Root -Base $base -MergeBase $mergeBase -EvidencePath $path `
+            -Parts $parts -Repository $event.repository.full_name -TargetBranch $pr.base['ref'] `
+            -OriginalPullRequestPath $OriginalPullRequestPath -FollowUpNumber ([string]$pr.number)
+        $adrBlob = Get-TreeBlob $Root $head $adr0022Path
+        if (-not $updatesAdr -or -not $adrBlob -or (Get-TreeText $Root $adrBlob) -cne $expected) {
+            throw 'Close must replace only the existing ADR-0022 implementation block with the verified merge result.'
         }
     }
 }
@@ -171,6 +192,14 @@ if ($nativePath -and -not $closed) {
     if ($LASTEXITCODE -ne 0) { throw 'The reviewed_head in the publication summary must be available to PR CI for comparison.' }
     & git -C $Root diff --quiet --no-ext-diff --no-textconv --ignore-submodules=none $reviewed $head -- . ":(top,exclude,literal)$path"
     if ($LASTEXITCODE -ne 0) { throw 'The PR tree differs from the reviewed_head outside its evidence file. Refresh Review and Evidence.' }
+    if ($requiresScheduleReview) {
+        if ($fields['adr_0022_review'] -cne 'pass') {
+            throw 'ADR-0022 requires a passing SD Review in the publication summary.'
+        }
+        if ($fields['adr_0022_reviewed_head'] -cne $reviewed) {
+            throw 'ADR-0022 review must match the current reviewed_head. Refresh SD Review and Evidence.'
+        }
+    }
 } elseif (-not $nativePath) {
     if (($fields['result'] -split '\s+', 2)[0] -ne 'pass') { throw 'Final Harness evidence must record a passing result.' }
     & git -C $Root diff --quiet $mergeBase $head -- packages/

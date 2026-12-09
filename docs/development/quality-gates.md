@@ -145,7 +145,7 @@ Client、ClientGroup、MCPConfig、MCPAdapter，并通过公开入口执行混�
 - 独立 governance job 执行文档、仓库结构检查、PR 证据检查和门禁故障回归；
 - 最后固定名称 `Quality Gate`，只有 packages 和 governance 都为 success 才成功；
 - 无路径过滤，避免只改文档时 required check 永远 pending；
-- contents:read、checkout 不持久化凭据、Action 固定 SHA、明确超时、取消过期运行；
+- contents:read，governance 另有 pull-requests:read 供 Close 核对；checkout 不持久化凭据、Action 固定 SHA、明确超时、取消过期运行；
 - 不使用 pull_request_target，不发布、不部署、不修改 GitHub 设置。
 
 **Merge protection**: 仓库 Ruleset `main` 已启用 PR、线性历史、禁止删除和 force push，
@@ -161,8 +161,8 @@ Client、ClientGroup、MCPConfig、MCPAdapter，并通过公开入口执行混�
 | 发布方式 | `Delivery-Stack` 示例 | 合并前的检查 |
 | --- | --- | --- |
 | 单 PR，含多个内部切片合发 | `single` | PR head 必须新增或更新本次验收文件。 |
-| 分层发布 | `stacked` | 从 PR head 读取同一 run 的 `publication-branches.txt`。实际源分支为最后一行时必须交证据，中间层可待最终记录生成。 |
-| 单独回写 Close | `single` | 可沿用已结束的 run。这个 PR 的差异只包含该证据文件。 |
+| 分层发布 | `stacked` | 从 PR head 读取同一 run 的 `publication-branches.txt`。最后一层及触及 ADR-0022 的中间层都必须发布当前层的证据；其余中间层可待最终记录生成。 |
+| 单独回写 Close | `single` | 沿用原 run 的证据文件。若原合并的 Review 关联 ADR-0022，同一 PR 必须同时替换该 ADR 的实现块。 |
 
 独立的 Harness 治理工作可在单 PR 引用 `harness/evidence/<记录名>.md`，其结果应为 `pass`，
 并在同一 Git 树的 `harness/build-log.md` 中可查。SD 运行以及触及 `packages/` 的变更使用对应运行的规范路径。
@@ -171,7 +171,7 @@ Client、ClientGroup、MCPConfig、MCPAdapter，并通过公开入口执行混�
 人工评审核对这几行和已批准的分组。完整 Spec 和运行日志继续在本地使用。
 
 CI 用事件中的两个提交和实际源分支读取 Git 对象，用 merge base 排除未更新的旧证据。
-SD 最终层还比较原生 Evidence 发布摘要的 `reviewed_head` 与 PR head 的完整文件树，只排除这个 run 的 `evidence.md`。
+要求发布 SD Evidence 的 PR 还比较原生 Evidence 发布摘要的 `reviewed_head` 与 PR head 的完整文件树，只排除这个 run 的 `evidence.md`。
 请在发布分支保留 CI 能读取的审查提交。产品文件、配置或分组表有变化时，重新 Review，刷新发布摘要中的审查身份和指纹，将旧快照完整保留在历史区。CI 与原生 Close 都读取摘要中的首个审查身份。
 本地治理检查仍能读取 squash 后旧审查提交已不可达的历史档案。正文编辑和推送新提交都会重跑 PR 检查。
 
@@ -181,6 +181,23 @@ SD 最终层还比较原生 Evidence 发布摘要的 `reviewed_head` 与 PR head
 pwsh -NoProfile -File scripts/check-pr-evidence.ps1 -EventPath ./pr-event.json
 pwsh -NoProfile -File scripts/test-pr-evidence.ps1
 ```
+
+### ADR-0022 Review
+
+三条交付 Lane 的最终 SD Review 通过 [ADR 范围配置](../../.specify/adr-review.json)识别 [ADR-0022](../decisions/agent/0022-personal-agent-recurring-schedules.md) 的关联改动。请先同步本机的目标分支引用，Review 使用 `origin/HEAD` 或 `origin/main` 计算变更范围。即使只改代码或测试，命中约束范围也要核对。
+独立 Reviewer 对照当前 ADR 条款、实现和实际测试断言，核对涉及的固定节拍、漏跑只补最新一次、重叠与重启去重等约束。实现偏离条款或证据缺失时，现有 Review 闸门停止交付。若维护者改变了决策，先按 ADR 生命周期取得批准。
+
+在当前原生 Review 报告中记录 ADR-0022 核对回执，绑定本轮 ticket、内容指纹和目标 SHA。刷新代码、测试或 ADR 后重新核对。核对通过后，Evidence 将回执中的判定和实际审查提交写入本层规范 `evidence.md` 的当前发布摘要。
+
+```text
+- **adr_0022_review**: pass
+- **adr_0022_reviewed_head**: <本次 ADR 核对的完整提交 SHA>
+```
+
+`check-pr-evidence.ps1` 从 merge base 与 PR head 判定是否触及上述范围，并验证 ADR 核对的 SHA 与 `reviewed_head` 相同、审查树与发布树一致。代码或约束变更后重新 Review，再同步摘要。
+Personal Agent 的包测试从本次 pytest 的 JUnit 报告确认[调度回归](../../packages/apps/personal-agent/tests/test_schedule.py)已执行并通过，覆盖漏跑合并、重启去重，以及一次性计划等待时不重复派发、成功和失败后停用。删掉或跳过任一必需用例都会使 Quality Gate 失败。
+
+合并后的 [ADR-0022 回填](spec-kit-delivery.md#adr-0022-close-回填)复用同一份 Evidence 和原 ADR 文件。CI 通过 GitHub 只读 API 校验原 PR 的合并 SHA、发布头及目标分支，再读取原合并树中的 Review 关联。回填应仅替换已有标记内的实现块；其他 ADR、源码、测试和原 ADR 的决策正文均在允许范围之外。目标分支已有同一 Run 的 Close 结果时拒绝重复回填。
 
 新增、改名或退役包后，运行 `pwsh -NoProfile -File scripts/quality.ps1 -Check governance`。
 它从 Git 已跟踪和未被忽略的新 `packages/*/*/pyproject.toml` 读取实际文件中的 `[project].name`，

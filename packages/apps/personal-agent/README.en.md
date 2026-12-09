@@ -130,6 +130,7 @@ consult the per-domain examples as needed.
 - `chat --thread ID`: multi-turn chat, inline approvals, and thread resume after restart.
 - `memory list/show/history/rollback/delete/path`: per-workspace structured memory with versions.
 - `schedule add/list/show/pause/resume/remove`: `at/every/cron` plans; `run`/`serve` tick before work items.
+  A one-time `at` plan dispatches one work item. The plan stays enabled while the item is queued, running, or waiting for approval and disables when the item reaches a terminal state.
 - `mcp list`: optional `mcp.json` service report; every MCP tool is approval-gated by default.
 - Data: `data/work.db`, `data/schedules.db`, `data/approvals.db`, `data/threads.db`; memory and skills live under `workspace/memory/` and `workspace/skills/`.
 - Security defaults: `write_file`/`edit_file`/`delete` and all MCP tools are gated; `memory_write` is exempt; repeatable `--auto-approve-tool NAME` prints the effective relaxed list at startup.

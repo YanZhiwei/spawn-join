@@ -136,23 +136,8 @@ class Scheduler:
         已完成 sibling 的结果不会丢失。
         """
 
-        if self._schedule_service is None or item.schedule_id is None:
-            return
-        if item.status is WorkStatus.COMPLETED:
-            status = "ok"
-        elif item.status is WorkStatus.FAILED:
-            status = "error"
-        elif item.status is WorkStatus.CANCELLED:
-            status = "skipped"
-        else:
-            return
-        self._schedule_service.record_result_if_present(
-            item.schedule_id,
-            status=status,
-            result=item.result_summary,
-            error=item.failure_category,
-            when=datetime.now(UTC),
-        )
+        if self._schedule_service is not None:
+            self._schedule_service.record_terminal(item)
 
     async def _run_one(
         self,

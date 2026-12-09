@@ -10,6 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $check = Join-Path $PSScriptRoot 'check-pr-evidence.ps1'
+$updateAdr = Join-Path $PSScriptRoot 'update-close-adr.ps1'
 $runtime = Join-Path (Split-Path -Parent $PSScriptRoot) '.specify/extensions/delivery/scripts/delivery_runtime.py'
 $python = 'python3'
 if ($IsWindows) {
@@ -31,6 +32,7 @@ $single = "Delivery-Evidence: $path`n`nDelivery-Stack: single"
 $stack = $single.Replace('Stack: single', 'Stack: stacked')
 $map = Join-Path (Split-Path -Parent $evidence) 'publication-branches.txt'
 $count = 0
+$originalPullRequestPath = ''
 
 function New-TestRevision {
     param([string]$Parent)
@@ -46,10 +48,10 @@ function Test-Publication {
     @{
         action = 'edited'
         repository = @{ full_name = 'example/repo' }
-        pull_request = @{ body = $Body; number = 42; base = @{ sha = $Base }; head = @{ sha = $Head; ref = $Branch } }
+        pull_request = @{ body = $Body; number = 42; base = @{ sha = $Base; ref = 'main' }; head = @{ sha = $Head; ref = $Branch } }
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $eventPath
     $caught = ''
-    try { & $check -EventPath $eventPath -Root $fixture }
+    try { & $check -EventPath $eventPath -Root $fixture -OriginalPullRequestPath $originalPullRequestPath }
     catch { $caught = $_.Exception.Message }
     if (($ErrorText -and -not $caught.Contains($ErrorText)) -or (-not $ErrorText -and $caught)) {
         throw "Unexpected publication result for $Label. Expected '$ErrorText', observed '$caught'."
@@ -127,6 +129,47 @@ CI pending at review time.
     $finalHead = New-TestRevision $unreviewed
     Test-Publication 'publishing a fresh summary preserves the earlier review' $single $base $finalHead
     Remove-Item -LiteralPath "$fixture/after-review.txt"
+
+    $schedule = Join-Path $fixture 'packages/apps/personal-agent/src/spawn_join_personal_agent/schedule.py'
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($schedule))
+    Set-Content -LiteralPath $schedule -Value '# Reviewed scheduler refactor'
+    Remove-Item -LiteralPath $evidence
+    $scheduleReviewed = New-TestRevision $missing
+    Test-Publication 'an ADR-0022 stack layer cannot defer its review' $stack $base $scheduleReviewed `
+        'Missing regular evidence' 'topic/first'
+    $scheduleRecord = $record.Replace("**reviewed_head**: $missing", "**reviewed_head**: $scheduleReviewed")
+    Set-Content -LiteralPath $evidence -Value $scheduleRecord
+    Test-Publication 'ADR-0022 code needs an explicit SD Review result' $single $base `
+        (New-TestRevision $scheduleReviewed) 'ADR-0022 requires a passing SD Review'
+    $scheduleRecord = $scheduleRecord.Replace('## 限制与未验证项',
+        "- **adr_0022_review**: pass`n- **adr_0022_reviewed_head**: $scheduleReviewed`n`n## 限制与未验证项")
+    Set-Content -LiteralPath $evidence -Value $scheduleRecord
+    $schedulePublished = New-TestRevision $scheduleReviewed
+    Test-Publication 'an ADR-0022 refactor passes with a current review' $single $base $schedulePublished
+    Test-Publication 'an ADR-0022 stack layer can carry its own review' $stack $base $schedulePublished '' 'topic/first'
+
+    Add-Content -LiteralPath $schedule -Value '# Changed after review'
+    $scheduleChanged = New-TestRevision $schedulePublished
+    Test-Publication 'stale ADR-0022 review cannot cover a new source tree' $single $base $scheduleChanged `
+        'differs from the reviewed_head'
+    $restamped = $scheduleRecord.Replace("**reviewed_head**: $scheduleReviewed", "**reviewed_head**: $scheduleChanged")
+    Set-Content -LiteralPath $evidence -Value $restamped
+    Test-Publication 'refreshing only the publication SHA cannot renew an ADR-0022 review' $single $base `
+        (New-TestRevision $scheduleChanged) 'ADR-0022 review must match the current reviewed_head'
+
+    Remove-Item -LiteralPath $schedule
+    Remove-Item -LiteralPath $evidence
+    $scheduleRemoved = New-TestRevision $schedulePublished
+    Test-Publication 'removing an ADR-0022 path still requires review' $stack $schedulePublished $scheduleRemoved `
+        'Missing regular evidence' 'topic/first'
+
+    $approvals = Join-Path (Split-Path -Parent $schedule) 'approvals.py'
+    Set-Content -LiteralPath $approvals -Value '# Approval transition changed'
+    $approvalChange = New-TestRevision $scheduleRemoved
+    Test-Publication 'approval-only changes require ADR-0022 Review' $stack $scheduleRemoved $approvalChange `
+        'Missing regular evidence' 'topic/first'
+    Remove-Item -LiteralPath $approvals
+
     Set-Content -LiteralPath $evidence -Value $record
     Test-Publication 'base-only evidence cannot be borrowed' $single $published $missing 'Missing regular evidence'
     Test-Publication 'previously shared evidence must change in this PR' $single $published $published 'add or update'
@@ -172,7 +215,7 @@ $fresh
     }
     $closed = New-TestRevision $merged
     Test-Publication 'Close-only follow-up uses the original record' $single $merged $closed
-    Test-Publication 'historical Close cannot cover product changes' $single $base $closed 'changing that evidence file alone'
+    Test-Publication 'historical Close cannot cover product changes' $single $base $closed 'Close may only change its Evidence'
     $closeText = Get-Content -LiteralPath $evidence -Raw
     $wrongLane = [regex]::new('lane\*\*: lightweight').Replace($closeText, 'lane**: feature', 1)
     Set-Content -LiteralPath $evidence -Value $wrongLane
@@ -226,6 +269,152 @@ $fresh
     Set-Content -LiteralPath "$fixture/$harnessPath" -Value ($harness.Replace('result: pass', 'result: blocked'))
     Test-Publication 'blocked Harness evidence' $harnessBody $base (New-TestRevision $base) 'passing result'
     Test-Publication 'guide is not Harness evidence' ($harnessBody.Replace('governance.md', 'README.en.md')) $base $missing 'canonical Delivery or Harness'
+
+    $adrPath = 'docs/decisions/agent/0022-personal-agent-recurring-schedules.md'
+    $adr = Join-Path $fixture $adrPath
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($adr))
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $adrPath) -Destination $adr
+    $originalAdr = Get-Content -LiteralPath $adr -Raw -Encoding utf8
+    $adrBase = New-TestRevision $merged
+    & git -C $fixture update-ref HEAD $adrBase
+    $adrRun = 'adr-close'
+    $adrEvidencePath = ".specify/delivery/$adrRun/evidence.md"
+    $adrEvidence = Join-Path $fixture $adrEvidencePath
+    $adrBody = "Delivery-Evidence: $adrEvidencePath`n`nDelivery-Stack: single"
+    & $python -B $runtime init --root $fixture --run $adrRun --lane feature | Out-Null
+    Set-Content -LiteralPath $schedule -Value '# Scheduling change under review'
+    $adrReviewed = New-TestRevision $adrBase
+    $adrHistory = $record.Replace('**delivery_run**: fixture', "**delivery_run**: $adrRun").Replace($path, $adrEvidencePath).
+        Replace('**lane**: lightweight', "**lane**: feature`n- **exploration_path**: .specify/delivery/$adrRun/exploration.md").
+        Replace("**base_revision**: $base", "**base_revision**: $adrBase").
+        Replace("**reviewed_head**: $missing", "**reviewed_head**: $adrReviewed").
+        Replace('## 限制与未验证项', "- **adr_0022_review**: pass`n- **adr_0022_reviewed_head**: $adrReviewed`n`n## 限制与未验证项")
+    Set-Content -LiteralPath $adrEvidence -Value $adrHistory
+    $adrPublished = New-TestRevision $adrReviewed
+    Test-Publication 'the original Feature PR binds ADR-0022 to Review' $adrBody $adrBase $adrPublished
+    $adrTree = & git -C $fixture rev-parse "$adrPublished^{tree}"
+    $adrMerged = & git -C $fixture commit-tree $adrTree -p $adrBase -m 'original PR squash'
+    & git -C $fixture update-ref HEAD $adrMerged
+
+    $adrRuntime = Join-Path (Split-Path -Parent $adrEvidence) 'runtime'
+    @{
+        schema_version = 1; delivery_run = $adrRun; lane = 'feature'; provider = 'github'
+        repository = 'example/repo'; number = 31; state = 'MERGED'; url = 'https://github.com/example/repo/pull/31'
+        head_revision = $adrPublished; base_revision = $adrBase; merged_revision = $adrMerged
+        merged_at = '2026-11-23T17:46:03Z'; observed_at = '2026-11-25T10:07:40Z'
+    } | ConvertTo-Json | Set-Content -LiteralPath "$adrRuntime/observed-pr.json"
+    $adrArchive = Join-Path $adrRuntime 'published.diff'
+    & git -C $fixture diff --no-ext-diff --no-renames --binary --full-index "--output=$adrArchive" $adrBase $adrPublished --
+    $adrDigest = (Get-FileHash -LiteralPath $adrArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Add-Content -LiteralPath $adrEvidence -Value @"
+
+## Publication binding
+
+- **published_head**: $adrPublished
+- **reviewed_diff_archive**: runtime/published.diff
+- **reviewed_diff_archive_sha256**: $adrDigest
+- **reviewed_diff_archive_base**: $adrBase
+- **reviewed_diff_archive_head**: $adrPublished
+- **reviewed_diff_archive_reviewed_head**: $adrReviewed
+"@
+    & $python -B $runtime close-record --root $fixture --run $adrRun --outcome merged --pr 31 --verified | Out-Null
+    $adrCloseText = Get-Content -LiteralPath $adrEvidence -Raw -Encoding utf8
+    $originalPullRequestPath = Join-Path $fixture '.git/original-pr.json'
+    $originalPullRequest = @{
+        merged = $true; number = 31; merge_commit_sha = $adrMerged
+        base = @{ ref = 'main'; repo = @{ full_name = 'example/repo' } }
+        head = @{ sha = $adrPublished }
+    } | ConvertTo-Json -Depth 6
+    Set-Content -LiteralPath $originalPullRequestPath -Value $originalPullRequest
+
+    Test-Publication 'ADR-0022 Close requires Evidence and ADR together' $adrBody $adrMerged `
+        (New-TestRevision $adrMerged) 'replace only the existing ADR-0022 implementation block'
+    & $updateAdr -Root $fixture -Run $adrRun -OriginalPullRequestPath $originalPullRequestPath
+    $replacement = Get-Content -LiteralPath $adr -Raw -Encoding utf8
+    if ($replacement -ceq $originalAdr -or -not $replacement.Contains($adrMerged) -or
+        [regex]::Matches($replacement, 'ADR-0022-IMPLEMENTATION-BEGIN').Count -ne 1) {
+        throw 'The updater must replace the original ADR block in place.'
+    }
+    & $updateAdr -Root $fixture -Run $adrRun -OriginalPullRequestPath $originalPullRequestPath
+    if ((Get-Content -LiteralPath $adr -Raw -Encoding utf8) -cne $replacement) { throw 'Retry changed the prepared ADR.' }
+    $adrClosed = New-TestRevision $adrMerged
+    Test-Publication 'ADR-0022 Close publishes Evidence and an in-place ADR replacement' $adrBody $adrMerged $adrClosed
+
+    $inheritedMerge = & git -C $fixture commit-tree $adrTree -p $adrMerged -m 'later merge inherits the old Evidence'
+    $inheritedOriginal = $originalPullRequest | ConvertFrom-Json -AsHashtable
+    $inheritedOriginal['merge_commit_sha'] = $inheritedMerge
+    $inheritedOriginal['head']['sha'] = $inheritedMerge
+    $inheritedOriginal | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $originalPullRequestPath
+    Set-Content -LiteralPath $adr -NoNewline -Value ($replacement.Replace($adrMerged, $inheritedMerge))
+    $inheritedClose = $adrCloseText.Replace($adrMerged, $inheritedMerge).
+        Replace("**original_pr_head**: $adrPublished", "**original_pr_head**: $inheritedMerge")
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $inheritedClose
+    Test-Publication 'an unrelated merge cannot borrow an inherited ADR-0022 Review' $adrBody $inheritedMerge `
+        (New-TestRevision $inheritedMerge) 'did not publish this run Evidence'
+    Set-Content -LiteralPath $originalPullRequestPath -Value $originalPullRequest
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $adrCloseText
+
+    Set-Content -LiteralPath $adr -NoNewline -Value $originalAdr
+    Remove-Item -LiteralPath $schedule
+    $staleBranch = New-TestRevision $adrBase
+    Test-Publication 'a Close branch must contain the feature merge even if it copies the Evidence' $adrBody $adrMerged `
+        $staleBranch 'original PR merge SHA must be in the Close branch base'
+    Set-Content -LiteralPath $schedule -Value '# Scheduling change under review'
+    Set-Content -LiteralPath $adr -NoNewline -Value $replacement
+
+    Set-Content -LiteralPath $originalPullRequestPath -Value ($originalPullRequest.Replace($adrMerged, $adrBase))
+    Test-Publication 'ADR-0022 Close rejects a SHA that differs from GitHub' $adrBody $adrMerged $adrClosed 'does not match GitHub'
+    Set-Content -LiteralPath $originalPullRequestPath -Value $originalPullRequest
+    Set-Content -LiteralPath $adr -NoNewline -Value ($replacement.Replace('Status: Proposed', 'Status: Accepted'))
+    Test-Publication 'ADR-0022 Close cannot edit the decision or approval' $adrBody $adrMerged `
+        (New-TestRevision $adrClosed) 'replace only the existing ADR-0022 implementation block'
+    Set-Content -LiteralPath $adr -NoNewline -Value ($replacement + "`n$replacement")
+    Test-Publication 'ADR-0022 Close cannot append a second verification section' $adrBody $adrMerged `
+        (New-TestRevision $adrClosed) 'replace only the existing ADR-0022 implementation block'
+    Set-Content -LiteralPath $adr -NoNewline -Value $replacement
+    $otherAdr = Join-Path (Split-Path -Parent $adr) '0023-other.md'
+    Set-Content -LiteralPath $otherAdr -Value '# Unrelated ADR'
+    Test-Publication 'ADR-0022 Close cannot modify another ADR' $adrBody $adrMerged `
+        (New-TestRevision $adrClosed) 'Close may only change its Evidence'
+    Remove-Item -LiteralPath $otherAdr
+    Add-Content -LiteralPath $schedule -Value '# New scheduling edit'
+    Test-Publication 'ADR-0022 Close cannot modify product code' $adrBody $adrMerged `
+        (New-TestRevision $adrClosed) 'Close may only change its Evidence'
+
+    Set-Content -LiteralPath $adr -NoNewline -Value $originalAdr
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $adrHistory
+    $advancedTarget = New-TestRevision $adrMerged
+    Test-Publication 'ADR-0022 Close rejects an outdated implementation on the target' $adrBody $advancedTarget $adrClosed `
+        'inputs changed on the target branch'
+
+    Set-Content -LiteralPath $schedule -Value '# Scheduling change under review'
+    Set-Content -LiteralPath $approvals -Value '# Approval transition changed after the original merge'
+    $approvalTarget = New-TestRevision $adrMerged
+    Test-Publication 'approval-only changes make ADR-0022 Close stale' $adrBody $approvalTarget $adrClosed `
+        'inputs changed on the target branch'
+    Remove-Item -LiteralPath $approvals
+
+    Set-Content -LiteralPath $schedule -Value '# Scheduling change under review'
+    $adrReviewFields = '(?m)^- \*\*adr_0022_review(?:ed_head)?\*\*: .*\r?\n'
+    $unlinkedHistory = $adrHistory -replace $adrReviewFields, ''
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $unlinkedHistory
+    $unlinkedMerge = New-TestRevision $adrBase
+    Set-Content -LiteralPath $adr -NoNewline -Value $replacement
+    $unlinkedClose = ($adrCloseText -replace $adrReviewFields, '').Replace($adrMerged, $unlinkedMerge)
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $unlinkedClose
+    Test-Publication 'ADR-0022 Close needs prior Review association in the original merge' $adrBody $unlinkedMerge `
+        (New-TestRevision $unlinkedMerge) 'no matching passing Review for ADR-0022'
+
+    & git -C $fixture update-ref HEAD $adrClosed
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value $adrCloseText
+    $alreadyPublished = & $updateAdr -Root $fixture -Run $adrRun -OriginalPullRequestPath $originalPullRequestPath 6>&1
+    if (($alreadyPublished -join "`n") -notmatch 'No follow-up is required' -or
+        (Get-Content -LiteralPath $adr -Raw -Encoding utf8) -cne $replacement) {
+        throw 'Rerunning after Close merged must leave ADR-0022 unchanged and finish.'
+    }
+    Set-Content -LiteralPath $adrEvidence -NoNewline -Value ($adrCloseText.Replace('2026-11-25T10:07:40Z', '2026-11-26T10:07:40Z'))
+    Test-Publication 'an already published ADR-0022 Close cannot open a second follow-up' $adrBody $adrClosed `
+        (New-TestRevision $adrClosed) 'already contains the Close outcome'
     Write-Host "PR evidence regression passed: $count scenarios."
 } finally {
     if ([IO.Path]::GetDirectoryName($fixture) -eq [IO.Path]::GetTempPath().TrimEnd([IO.Path]::DirectorySeparatorChar)) {

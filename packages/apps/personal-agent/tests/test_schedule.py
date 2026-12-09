@@ -121,8 +121,13 @@ def test_unfinished_occurrence_blocks_second_tick_until_completed(
         assert current is not None and current.skipped_count == 0
 
 
-def test_at_disables_after_first_occurrence_even_on_failure(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("terminal", "last_status"),
+    [(WorkStatus.COMPLETED, "ok"), (WorkStatus.FAILED, "error")],
+    ids=["completed", "failed"],
+)
+def test_at_stays_enabled_without_redispatch_until_terminal(
+    tmp_path: Path, terminal: WorkStatus, last_status: str
 ) -> None:
     with (
         ScheduleStore(tmp_path / "schedules.db") as schedules,
@@ -142,21 +147,107 @@ def test_at_disables_after_first_occurrence_even_on_failure(
         assert len(first) == 1
         current = schedules.get(schedule.id)
         assert current is not None
-        assert current.enabled is False
+        assert current.enabled is True
         assert current.next_run_at is None
         assert service.tick(now=datetime(2026, 1, 1, 2, 0, tzinfo=UTC)) == []
         work.mark(first[0].id, WorkStatus.RUNNING)
-        work.mark(first[0].id, WorkStatus.FAILED, failure_category="boom")
-        service.record_result(
-            schedule.id,
-            status="error",
-            error="boom",
-            when=datetime(2026, 1, 1, 2, 0, tzinfo=UTC),
-        )
+        assert service.tick(now=datetime(2026, 1, 1, 2, 0, tzinfo=UTC)) == []
+        work.mark(first[0].id, WorkStatus.WAITING_APPROVAL)
         assert service.tick(now=datetime(2026, 1, 1, 3, 0, tzinfo=UTC)) == []
-        assert work.count_by_status(WorkStatus.FAILED) == 1
         current = schedules.get(schedule.id)
-        assert current is not None and current.last_status == "error"
+        assert current is not None and current.enabled and current.last_status is None
+        assert len(work.list_all()) == 1
+
+        work.mark(first[0].id, WorkStatus.RUNNING)
+        item = work.mark(first[0].id, terminal)
+        service.record_terminal(item)
+        assert service.tick(now=datetime(2026, 1, 1, 3, 0, tzinfo=UTC)) == []
+        current = schedules.get(schedule.id)
+        assert current is not None and not current.enabled
+        assert current.last_status == last_status
+        assert work.list_all() == [item]
+
+
+@pytest.mark.parametrize(
+    "before_restart", ["active", "legacy", "paused-before-advance"]
+)
+def test_at_recovers_terminal_writeback_after_restart(
+    tmp_path: Path, before_restart: str
+) -> None:
+    schedules_path = tmp_path / "schedules.db"
+    work_path = tmp_path / "work.db"
+    due = datetime(2026, 1, 1, 1, 0, tzinfo=UTC)
+    with ScheduleStore(schedules_path) as schedules, WorkStore(work_path) as work:
+        schedule = schedules.add(
+            "once",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time=due.isoformat(),
+            timezone="UTC",
+            now=NOW,
+        )
+        if before_restart == "paused-before-advance":
+            # Simulate an interrupted dispatch before the schedule cursor was cleared.
+            item = work.accept(
+                schedule.goal,
+                idempotency_key=f"schedule:{schedule.id}:{schedule.anchor_at}",
+                schedule_id=schedule.id,
+                due_at=schedule.anchor_at,
+                scheduled_for=schedule.anchor_at,
+                occurrence_index=1,
+            )
+            schedules.pause(schedule.id)
+        else:
+            item = ScheduleService(schedules, work).tick(now=due)[0]
+        if before_restart == "legacy":
+            # Older versions turned off an at plan before a result was available.
+            schedules.advance(schedule.id, next_run_at=None, enabled=False)
+        work.mark(item.id, WorkStatus.RUNNING)
+        terminal = work.mark(item.id, WorkStatus.FAILED, failure_category="boom")
+        current = schedules.get(schedule.id)
+        assert current is not None and current.last_status is None
+        if before_restart == "paused-before-advance":
+            assert not current.enabled and current.next_run_at == due.isoformat()
+
+    with ScheduleStore(schedules_path) as schedules, WorkStore(work_path) as work:
+        service = ScheduleService(schedules, work)
+        assert service.tick(now=due) == []
+        result = schedules.get(schedule.id)
+        assert result is not None and not result.enabled
+        assert result.last_status == "error"
+        assert result.last_error == "boom"
+        assert result.last_run_at == terminal.updated_at
+        assert service.tick(now=due) == []
+        assert schedules.get(schedule.id) == result
+        assert work.list_all() == [terminal]
+
+
+def test_at_reuses_work_item_if_enqueue_preceded_cursor_write(tmp_path: Path) -> None:
+    due = datetime(2026, 1, 1, 1, 0, tzinfo=UTC)
+    with (
+        ScheduleStore(tmp_path / "schedules.db") as schedules,
+        WorkStore(tmp_path / "work.db") as work,
+    ):
+        schedule = schedules.add(
+            "once",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time=due.isoformat(),
+            timezone="UTC",
+            now=NOW,
+        )
+        item = work.accept(
+            schedule.goal,
+            idempotency_key=f"schedule:{schedule.id}:{schedule.anchor_at}",
+            schedule_id=schedule.id,
+            due_at=schedule.anchor_at,
+            scheduled_for=schedule.anchor_at,
+            occurrence_index=1,
+        )
+        assert ScheduleService(schedules, work).tick(now=due) == []
+        current = schedules.get(schedule.id)
+        assert current is not None and current.enabled and current.next_run_at is None
+        assert work.list_all() == [item]
 
 
 def test_cron_tick_uses_latest_due_and_occurrence_index(
@@ -326,7 +417,7 @@ def test_completed_at_cannot_resume(tmp_path: Path) -> None:
             timezone="UTC",
             now=NOW,
         )
-        schedules.advance(item.id, next_run_at=None, enabled=False)
+        schedules.record_result(item.id, status="ok")
         with pytest.raises(HostRecurringScheduleError, match="schedule_invalid"):
             schedules.resume(item.id)
 

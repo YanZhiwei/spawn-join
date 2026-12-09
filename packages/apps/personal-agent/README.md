@@ -852,6 +852,7 @@ assert report.resources.permissions.allow == 1
 - `chat --thread ID`：多轮对话、inline 审批、重启后继续同一 thread。
 - `memory list/show/history/rollback/delete/path`：工作区结构化记忆、版本与回滚。
 - `schedule add/list/show/pause/resume/remove`：`at/every/cron` 计划；`run`/`serve` 先 tick 再执行。
+  一次性 `at` 计划只派发一个工作项。入队、执行和等待审批期间保持启用，工作项进入终态后自动停用。
 - `mcp list`：可选 `mcp.json` 服务报告；MCP 工具默认全部审批。
 - 数据：`data/work.db`、`data/schedules.db`、`data/approvals.db`、`data/threads.db`；记忆/技能位于 `workspace/memory/`、`workspace/skills/`。
 - 安全默认：`write_file`/`edit_file`/`delete` 与所有 MCP 工具 gated；`memory_write` 豁免；`--auto-approve-tool NAME` 可重复，启动时打印实际放宽列表。

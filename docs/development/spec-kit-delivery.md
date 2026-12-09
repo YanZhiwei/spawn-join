@@ -24,10 +24,22 @@
 2. **查 PR。** 在 GitHub 核对目标分支和最终状态。已合并的 PR 有合并提交和时间，仍开放的 PR 保留交接记录，等结果确定后收尾。
 3. **收 Delivery。** 用原 `lane` 和 `delivery_run` 执行 `/speckit.delivery.close`。通过 PR 合并时传 `outcome=merged` 和 `pr`，已获授权的直接合并可传 `merged_revision`。PR 未合并就关闭时传 `outcome=closed`、`pr` 和 `reason`。
    核对 `evidence.md` 的 `Current delivery outcome` 中的 PR 链接和合并提交 `merged_revision`（如有）。原始审查版本和验证结果保留为历史快照。
-   如果工作被取代，用 `outcome=superseded` 写明 `reason` 和可查的 `superseded_by`。Close 将实际结果写回本地文件。后续用单独的证据更新 PR 发布这个文件，引用同一份记录即可。若同时发布其他工作，填写该工作的验收记录。
+   如果工作被取代，用 `outcome=superseded` 写明 `reason` 和可查的 `superseded_by`。Close 将实际结果写回本地文件。后续用一个回填 PR 发布同一份记录；本次 Review 关联 ADR-0022 的合并按下文同时回填原 ADR。若同时发布其他工作，填写该工作的验收记录。
 4. **查 ADR。** 按[决策生命周期](../decisions/README.md#生命周期)核对维护者的明确决定和该 ADR 的采纳条件。采纳时在 ADR 记录批准人、日期和对应证据，并同步决策索引。只有合并或引用记录的提案继续标为 `Proposed`。
 
 例如，桌面优先策略的合并结果可在 [#82 的交付记录](../../.specify/delivery/desktop-first-package-policy-20261121/evidence.md)查到。该 PR 合入的是策略提案；维护者已于 2026-11-26 接受该策略，当前状态见 [ADR-0016](../decisions/engineering/0016-desktop-first-service-ready-packages.md)。
+
+### ADR-0022 Close 回填
+
+在已同步到目标分支的回填分支上运行原生 Close，再从仓库根执行下列命令。`$runId` 是原功能 PR 的 Delivery Run。脚本读取本地 Close 结果，通过 `gh` 复核原 PR，并原地替换 ADR-0022 验证段内的实现块。
+
+```powershell
+pwsh -NoProfile -File scripts/update-close-adr.ps1 -Run $runId
+```
+
+将原 Run 的 `evidence.md` 和原 ADR-0022 一起放入同一个 `Delivery-Stack: single` 回填 PR。门禁从原 PR 的合并 Git 树读取通过的 ADR 核对，校验合并 SHA、审查身份和目标分支，并检查回填差异。原 PR 合并后若调度相关文件已变化，先复核较新的变更。ADR 的决策、采纳状态、测试链接和修订历史保留在原位置。[PR 检查规则](quality-gates.md#adr-0022-review)
+
+回填 PR 合并即完成原 Run 的发布收尾。重跑更新命令会报告已发布，门禁会拒绝对该 Run 的第二次回填。
 
 [#98 的交付记录](../../.specify/delivery/agent-work-main-integration-20261123/evidence.md)来自原集成工作树，记录了 #93–#98 的最终集成验收。原 Feature 的部分任务回执仍缺失。补录保留当时的审查和验证正文，并用合并后的 GitHub 观测刷新 Close 结果。
 

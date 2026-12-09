@@ -1,0 +1,17 @@
+{
+  "docs/decisions/agent/0022-personal-agent-recurring-schedules.md": [
+    "packages/apps/personal-agent/pyproject.toml",
+    "packages/apps/personal-agent/uv.lock",
+    "packages/apps/personal-agent/src/spawn_join_personal_agent/schedule.py",
+    "packages/apps/personal-agent/src/spawn_join_personal_agent/scheduler.py",
+    "packages/apps/personal-agent/src/spawn_join_personal_agent/cli.py",
+    "packages/apps/personal-agent/src/spawn_join_personal_agent/approvals.py",
+    "packages/apps/personal-agent/src/spawn_join_personal_agent/work/",
+    "packages/apps/personal-agent/tests/test_schedule.py",
+    "packages/apps/personal-agent/tests/test_schedule_store.py",
+    "packages/apps/personal-agent/tests/test_scheduler.py",
+    "packages/apps/personal-agent/tests/test_cli.py",
+    "packages/apps/personal-agent/tests/test_approvals.py",
+    "packages/apps/personal-agent/tests/test_e2e_offline.py"
+  ]
+}
