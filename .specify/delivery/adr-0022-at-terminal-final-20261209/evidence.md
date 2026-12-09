@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: adr-0022-at-terminal-final-20261209
+- **lane**: bugfix
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 135
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/135
+- **reviewed_head**: 3aa98d8f7497c4feafb31ad83045086a456b2869
+- **original_pr_head**: fefb231b611939fed6e85ffee8c0d39f5fb335b9
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: 6e625edea4f7ad96c18b89f6e1420ae9c6895a48
+- **merged_revision**: bbbd45b0a19cb07e1669a691550a44a112589023
+- **effective_head**: bbbd45b0a19cb07e1669a691550a44a112589023
+- **merged_at**: 2026-12-09T13:05:31Z
+- **observed_at**: 2026-12-09T13:07:29+00:00
+- **outcome_recorded_at**: 2026-12-09T13:07:29+00:00
+- **verification_file**: .specify/delivery/adr-0022-at-terminal-final-20261209/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # ADR-0022 一次性调度修复的 Bugfix Evidence
 
 ## 发布验证快照
@@ -117,3 +145,40 @@ uv run --locked --python 3.12 --extra mcp --directory packages/apps/personal-age
 ## 限制与未验证项
 
 本地快照覆盖 Windows 离线用例、构建及发布证据校验。发布验证过程中，较早一次专项测试遇到 Windows 替换测试内存文件时的访问拒绝，使用同一提交与命令重跑通过，最终提交也重新执行了专项。GitHub Actions、生产运行和合并属于发布后的观察。Spec 策略为 ephemeral。原生运行文件留在本机，本页保留复验所需的提交、判定、身份和命令。
+
+## GitHub 发布与合并核验
+
+- **published_head**: fefb231b611939fed6e85ffee8c0d39f5fb335b9
+- **reviewed_diff_archive**: runtime/published.diff
+- **reviewed_diff_archive_sha256**: 81856d95ff7f2e8b9ad33679a989ed9eb7600a20e87ae66ba2bc5c67af3d2f4a
+- **reviewed_diff_archive_base**: 6e625edea4f7ad96c18b89f6e1420ae9c6895a48
+- **reviewed_diff_archive_head**: fefb231b611939fed6e85ffee8c0d39f5fb335b9
+- **reviewed_diff_archive_reviewed_head**: 3aa98d8f7497c4feafb31ad83045086a456b2869
+
+[原 PR #135](https://github.com/YanZhiwei/spawn-join/pull/135) 的发布提交在 [GitHub Quality](https://github.com/YanZhiwei/spawn-join/actions/runs/48306615192) 的 29 项检查中全部通过。
+本轮重新执行了原生发布校验。受审提交到发布提交只变更同一 Run 的 Evidence，
+发布提交与 GitHub 报告的 squash 合并提交具有相同的 Git 文件树。
+
+二进制差异由 Git 对象即时生成，归档与追踪器观测保留在本地 runtime。
+从 main 的干净检出复核时，可用 GitHub 的 PR 引用找回历史发布提交并重建归档。
+
+```powershell
+git fetch --no-tags origin refs/pull/135/head
+$base = '6e625edea4f7ad96c18b89f6e1420ae9c6895a48'
+$published = 'fefb231b611939fed6e85ffee8c0d39f5fb335b9'
+$reviewed = '3aa98d8f7497c4feafb31ad83045086a456b2869'
+$merged = 'bbbd45b0a19cb07e1669a691550a44a112589023'
+if ((git rev-parse FETCH_HEAD).Trim() -ne $published) { throw 'PR head changed' }
+py -3 .specify/extensions/delivery/scripts/delivery_runtime.py verify-publication --run 'adr-0022-at-terminal-final-20261209' --lane bugfix --base $base --head $published --reviewed-head $reviewed
+if ($LASTEXITCODE -ne 0) { throw 'Publication verification failed' }
+git diff --exit-code $published $merged --
+if ($LASTEXITCODE -ne 0) { throw 'Merged tree differs from published tree' }
+$archive = [IO.Path]::GetTempFileName()
+try {
+    git diff --no-ext-diff --no-renames --binary --full-index "--output=$archive" $base $published --
+    if ($LASTEXITCODE -ne 0) { throw 'Could not reconstruct the publication patch' }
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ine '81856d95ff7f2e8b9ad33679a989ed9eb7600a20e87ae66ba2bc5c67af3d2f4a') { throw 'Publication patch digest changed' }
+} finally {
+    Remove-Item -LiteralPath $archive
+}
+```

@@ -124,9 +124,9 @@ schedules(
 ## Verification and implementation status
 
 <!-- ADR-0022-IMPLEMENTATION-BEGIN -->
-- 实现状态：已随 Personal Agent MVP 的 [#131](https://github.com/YanZhiwei/spawn-join/pull/131) 合入。
-- 已核验合并提交：`634f03b1b9178e6b73c2169b3f9538c6e4f5e95a`。
-- 本次验证：[交付 Evidence](../../../.specify/delivery/personal-agent-baseline-20261205/evidence.md)。
+- 实现状态：已合入 [#135](https://github.com/YanZhiwei/spawn-join/pull/135)。
+- 已核验合并提交：`bbbd45b0a19cb07e1669a691550a44a112589023`。
+- 本次验证：[交付 Evidence](../../../.specify/delivery/adr-0022-at-terminal-final-20261209/evidence.md)。
 <!-- ADR-0022-IMPLEMENTATION-END -->
 
 调度语义与独立 SQLite 计划存储见 [schedule.py](../../../packages/apps/personal-agent/src/spawn_join_personal_agent/schedule.py)，
