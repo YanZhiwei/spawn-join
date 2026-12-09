@@ -914,6 +914,8 @@ class ScheduleService:
     ) -> Schedule | None:
         """计划被删除时安静跳过；已运行的 work item 仍正常收口。"""
 
+        if self._schedules.get(schedule_id) is None:
+            return None
         return self._schedules.record_result_if_present(
             schedule_id, status=status, result=result, error=error, when=when
         )

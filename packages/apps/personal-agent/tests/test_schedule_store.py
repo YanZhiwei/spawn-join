@@ -168,6 +168,7 @@ def test_terminal_result_tolerates_plan_removed_before_write(
 
         assert writer.get(plan.id) is None
         assert work.list_all() == [terminal]
+        assert service.record_result_if_present(plan.id, status="unknown") is None
         with pytest.raises(HostRecurringScheduleError, match="not found"):
             writer.record_result(plan.id, status="ok")
 
