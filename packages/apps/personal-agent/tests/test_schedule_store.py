@@ -8,7 +8,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from spawn_join_personal_agent import ScheduleKind, ScheduleStore
+from spawn_join_personal_agent import (
+    ScheduleKind,
+    ScheduleService,
+    ScheduleStore,
+    WorkStore,
+)
 from spawn_join_personal_agent import schedule as schedule_module
 from spawn_join_personal_agent.errors import HostRecurringScheduleError
 
@@ -95,6 +100,46 @@ def test_pause_resume_remove_are_idempotent_and_keep_next_run(
         assert store.get(item.id) is None
         with pytest.raises(HostRecurringScheduleError, match="schedule_invalid"):
             store.pause(item.id)
+
+
+@pytest.mark.parametrize("kind", [ScheduleKind.EVERY, ScheduleKind.CRON])
+def test_recurring_result_keeps_pause_and_cursor_from_another_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: ScheduleKind
+) -> None:
+    due = NOW + timedelta(hours=3)
+    with (
+        _store(tmp_path) as writer,
+        _store(tmp_path) as cli,
+        WorkStore(tmp_path / "work.db") as work,
+    ):
+        plan = writer.add(
+            "repeat",
+            kind=kind,
+            series_key="repeat",
+            every_seconds=3600 if kind is ScheduleKind.EVERY else None,
+            cron_expr="0 * * * *" if kind is ScheduleKind.CRON else None,
+            timezone="UTC",
+            now=NOW,
+        )
+
+        def pause_before_write(name: str, value: datetime) -> datetime:
+            if name == "when":
+                cli.pause(plan.id)
+                cli.advance(plan.id, next_run_at=due.isoformat())
+            return value
+
+        with monkeypatch.context() as patch:
+            patch.setattr(schedule_module, "_require_aware", pause_before_write)
+            recorded = writer.record_result(plan.id, status="ok", when=NOW)
+
+        assert not recorded.enabled
+        assert recorded.next_run_at == due.isoformat()
+        assert recorded.last_status == "ok"
+        assert writer.get(plan.id) == recorded
+
+        service = ScheduleService(writer, work)
+        assert service.tick(now=due + timedelta(hours=1)) == []
+        assert work.list_all() == []
 
 
 def test_at_requires_future_timezone_aware_iso_and_normalizes_utc(

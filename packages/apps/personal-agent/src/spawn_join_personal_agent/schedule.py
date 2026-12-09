@@ -636,41 +636,25 @@ class ScheduleStore:
 
         if status not in {"ok", "error", "skipped"}:
             raise _category("schedule_invalid", f"last_status: unknown: {status}")
-        current = self.get(schedule_id)
-        if current is None:
-            raise _category("schedule_invalid", f"not found: {schedule_id}")
-        when_value = (
+        timestamp = _iso(
             _require_aware("when", when) if when is not None else datetime.now(UTC)
         )
         summary = result[:_RESULT_LIMIT] if result is not None else None
-        is_at = current.kind is ScheduleKind.AT
-        updated = replace(
-            current,
-            enabled=False if is_at else current.enabled,
-            next_run_at=None if is_at else current.next_run_at,
-            last_run_at=_iso(when_value),
-            last_status=status,
-            last_result=summary,
-            last_error=error,
-            updated_at=_iso(when_value),
-        )
         try:
             with self._connection:
+                # Recurring results must preserve any pause or cursor update
+                # committed by another connection before this write.
                 self._connection.execute(
                     "UPDATE schedules SET last_run_at = ?, last_status = ?, "
-                    "last_result = ?, last_error = ?, enabled = ?, "
-                    "next_run_at = ?, updated_at = ? WHERE id = ?",
-                    (
-                        updated.last_run_at,
-                        updated.last_status,
-                        updated.last_result,
-                        updated.last_error,
-                        int(updated.enabled),
-                        updated.next_run_at,
-                        updated.updated_at,
-                        schedule_id,
-                    ),
+                    "last_result = ?, last_error = ?, updated_at = ?, "
+                    "enabled = CASE WHEN kind = 'at' THEN 0 ELSE enabled END, "
+                    "next_run_at = CASE WHEN kind = 'at' THEN NULL ELSE next_run_at END "
+                    "WHERE id = ?",
+                    (timestamp, status, summary, error, timestamp, schedule_id),
                 )
+                updated = self.get(schedule_id)
+                if updated is None:
+                    raise _category("schedule_invalid", f"not found: {schedule_id}")
         except sqlite3.Error as exc:
             raise _category("schedule_store", f"record_result failed: {exc}") from exc
         return updated
