@@ -30,6 +30,7 @@ from spawn_join_agent_deepagents.mcp import (
 from spawn_join_personal_agent import (
     ApprovalBook,
     ScheduleKind,
+    ScheduleService,
     ScheduleStore,
     WorkStatus,
     WorkStore,
@@ -754,9 +755,69 @@ def test_schedule_cli_rejects_empty_key_and_completed_at_resume(
             timezone="UTC",
             now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        schedules.advance(plan.id, next_run_at=None, enabled=False)
+        schedules.record_result(plan.id, status="ok")
     assert main(_argv(root, "schedule", "resume", plan.id)) == 1
     assert "schedule_invalid" in capsys.readouterr().err
+
+
+def test_schedule_resume_reconciles_at_terminal_writeback(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    data = root / "data"
+    due = datetime(2026, 1, 1, 1, tzinfo=UTC)
+    with (
+        ScheduleStore(data / "schedules.db") as schedules,
+        WorkStore(data / "work.db") as work,
+    ):
+        plan = schedules.add(
+            "once",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time=due.isoformat(),
+            timezone="UTC",
+            now=due - timedelta(hours=1),
+        )
+        [item] = ScheduleService(schedules, work).tick(now=due)
+        schedules.pause(plan.id)
+        work.mark(item.id, WorkStatus.RUNNING)
+        terminal = work.mark(item.id, WorkStatus.FAILED, failure_category="boom")
+
+    assert main(_argv(root, "schedule", "resume", plan.id)) == 1
+    assert "at plan already completed" in capsys.readouterr().err
+    with ScheduleStore(data / "schedules.db") as schedules:
+        result = schedules.get(plan.id)
+        assert result is not None and not result.enabled
+        assert result.last_error == "boom" and result.last_run_at == terminal.updated_at
+    with WorkStore(data / "work.db") as work:
+        assert work.list_all() == [terminal]
+
+
+@pytest.mark.parametrize(
+    ("kind", "schedule_args"),
+    [
+        (ScheduleKind.EVERY, {"every_seconds": 60.0}),
+        (ScheduleKind.CRON, {"cron_expr": "0 9 * * *"}),
+    ],
+)
+def test_recurring_schedule_resume_does_not_open_work_store(
+    tmp_path: Path,
+    kind: ScheduleKind,
+    schedule_args: dict[str, Any],
+) -> None:
+    root = _root(tmp_path)
+    data = root / "data"
+    with ScheduleStore(data / "schedules.db") as schedules:
+        plan = schedules.add(
+            "repeat", kind=kind, series_key="repeat", timezone="UTC", **schedule_args
+        )
+        schedules.pause(plan.id)
+    (data / "work.db").mkdir()
+
+    assert main(_argv(root, "schedule", "resume", plan.id)) == 0
+    with ScheduleStore(data / "schedules.db") as schedules:
+        resumed = schedules.get(plan.id)
+        assert resumed is not None and resumed.enabled
 
 
 def test_accept_rejects_extreme_due_stably(
@@ -1440,6 +1501,44 @@ def test_chat_approval_resume_failure_persists_and_exits_one(
         assert item is not None
         assert item.status is WorkStatus.FAILED
         assert item.failure_category is not None
+
+
+def test_at_plan_disables_when_approval_resume_fails(
+    tmp_path: Path,
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    capsys: CaptureFixture[str],
+) -> None:
+    root = _root(tmp_path)
+    data = root / "data"
+    with ScheduleStore(data / "schedules.db") as schedules:
+        plan = schedules.add(
+            "write a note",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time="2026-01-01T01:00:00+00:00",
+            timezone="UTC",
+            now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    bindings = make_models(_ScriptedModel(responses=[_write_call()], fail_after=1))
+    assert main(_argv(root, "run"), bindings=bindings) == 0
+    with ApprovalBook(data / "approvals.db") as book:
+        [record] = book.pending()
+
+    assert main(_argv(root, "approve", "--record", record.id), bindings=bindings) == 1
+    assert "approve: work failed: LLMCallError" in capsys.readouterr().err
+    with ScheduleStore(data / "schedules.db") as schedules:
+        result = schedules.get(plan.id)
+        assert result is not None and not result.enabled and result.next_run_at is None
+        assert result.last_status == "error"
+        assert result.last_error == "LLMCallError"
+    with WorkStore(data / "work.db") as store:
+        [failed] = store.list_all()
+        assert failed.id == record.work_item_id and failed.status is WorkStatus.FAILED
+
+    assert main(_argv(root, "run"), bindings=bindings) == 0
+    assert "0 item(s) processed" in capsys.readouterr().out
+    with WorkStore(data / "work.db") as store:
+        assert store.list_all() == [failed]
 
 
 def test_chat_initial_turn_failure_returns_one(

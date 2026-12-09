@@ -531,9 +531,17 @@ class ScheduleStore:
         return self._select_all("1 = 1", ())
 
     def list_enabled(self) -> list[Schedule]:
-        """只返回参与 tick 的计划。"""
+        """返回当前启用的计划。"""
 
         return self._select_all("enabled = 1", ())
+
+    def list_for_tick(self) -> list[Schedule]:
+        """读取启用计划与可能需要补写终态的旧版或已暂停的一次性计划。"""
+
+        return self._select_all(
+            "enabled = 1 OR (kind = 'at' AND last_status IS NULL)",
+            (),
+        )
 
     def pause(self, schedule_id: str) -> Schedule:
         """暂停计划；重复暂停仍返回当前记录。"""
@@ -543,14 +551,14 @@ class ScheduleStore:
     def resume(self, schedule_id: str) -> Schedule:
         """恢复计划；保留 next_run_at，让 tick 按漏跑策略处理。
 
-        已完成的 ``at`` 计划没有下一次运行，resume 返回稳定错误而不是留下
-        一个看似启用却永不运行的记录。
+        已派发但未完成的 ``at`` 计划可以撤销暂停，游标保持为空。已记录
+        终态的 ``at`` 计划不能重新启用。
         """
 
         current = self.get(schedule_id)
         if current is None:
             raise _category("schedule_invalid", f"not found: {schedule_id}")
-        if current.kind is ScheduleKind.AT and current.next_run_at is None:
+        if current.kind is ScheduleKind.AT and current.last_status is not None:
             raise _category(
                 "schedule_invalid",
                 f"at plan already completed; add a new plan: {schedule_id}",
@@ -580,7 +588,7 @@ class ScheduleStore:
     ) -> Schedule:
         """在创建 occurrence 后推进游标并累计合并数量。
 
-        ``next_run_at`` 为 None 表示计划不再自动运行（``at`` 完成）。调用方
+        ``next_run_at`` 为 None 表示没有下一次派发（``at`` 已入队）。调用方
         负责只推进一次；本方法不创建 work item。
         """
 
@@ -624,7 +632,7 @@ class ScheduleStore:
         error: str | None = None,
         when: datetime | None = None,
     ) -> Schedule:
-        """记录最近一次 occurrence 的结果；失败不会停止后续计划。"""
+        """记录终态结果，并在同一事务内停用一次性计划。"""
 
         if status not in {"ok", "error", "skipped"}:
             raise _category("schedule_invalid", f"last_status: unknown: {status}")
@@ -635,8 +643,11 @@ class ScheduleStore:
             _require_aware("when", when) if when is not None else datetime.now(UTC)
         )
         summary = result[:_RESULT_LIMIT] if result is not None else None
+        is_at = current.kind is ScheduleKind.AT
         updated = replace(
             current,
+            enabled=False if is_at else current.enabled,
+            next_run_at=None if is_at else current.next_run_at,
             last_run_at=_iso(when_value),
             last_status=status,
             last_result=summary,
@@ -647,12 +658,15 @@ class ScheduleStore:
             with self._connection:
                 self._connection.execute(
                     "UPDATE schedules SET last_run_at = ?, last_status = ?, "
-                    "last_result = ?, last_error = ?, updated_at = ? WHERE id = ?",
+                    "last_result = ?, last_error = ?, enabled = ?, "
+                    "next_run_at = ?, updated_at = ? WHERE id = ?",
                     (
                         updated.last_run_at,
                         updated.last_status,
                         updated.last_result,
                         updated.last_error,
+                        int(updated.enabled),
+                        updated.next_run_at,
                         updated.updated_at,
                         schedule_id,
                     ),
@@ -856,15 +870,23 @@ class ScheduleService:
         self._work = work
 
     def tick(self, *, now: datetime | None = None) -> list[WorkItem]:
-        """推进所有启用计划，返回本次新建或复用的 work item。"""
+        """推进启用计划并补写一次性计划的终态结果。"""
 
         current = _require_aware("now", now) if now is not None else datetime.now(UTC)
         created: list[WorkItem] = []
-        for schedule in self._schedules.list_enabled():
+        for schedule in self._schedules.list_for_tick():
             item = self._tick_one(schedule, current)
             if item is not None:
                 created.append(item)
         return created
+
+    def resume(self, schedule_id: str) -> Schedule:
+        """恢复前先核对一次性工作项是否已经进入终态。"""
+
+        schedule = self._schedules.get(schedule_id)
+        if schedule is not None and schedule.kind is ScheduleKind.AT:
+            self._reconcile_at(schedule, datetime.now(UTC))
+        return self._schedules.resume(schedule_id)
 
     def record_result(
         self,
@@ -898,8 +920,27 @@ class ScheduleService:
             schedule_id, status=status, result=result, error=error, when=when
         )
 
+    def record_terminal(self, item: WorkItem) -> None:
+        """将已持久化的工作项终态写回所属计划，忽略等待中的工作项。"""
+
+        status = {
+            WorkStatus.COMPLETED: "ok",
+            WorkStatus.FAILED: "error",
+            WorkStatus.CANCELLED: "skipped",
+        }.get(item.status)
+        if item.schedule_id is not None and status is not None:
+            self.record_result_if_present(
+                item.schedule_id,
+                status=status,
+                result=item.result_summary,
+                error=item.failure_category,
+                when=parse_iso(item.updated_at),
+            )
+
     def _tick_one(self, schedule: Schedule, current: datetime) -> WorkItem | None:
-        if schedule.next_run_at is None:
+        if schedule.kind is ScheduleKind.AT and self._reconcile_at(schedule, current):
+            return None
+        if not schedule.enabled or schedule.next_run_at is None:
             return None
         cursor = parse_iso(schedule.next_run_at)
         due = schedule.latest_due(current)
@@ -930,10 +971,23 @@ class ScheduleService:
             schedule.id,
             next_run_at=_iso(next_at) if next_at is not None else None,
             skipped_delta=skipped,
-            enabled=False if schedule.kind is ScheduleKind.AT else None,
             now=current,
         )
         return item
+
+    def _reconcile_at(self, schedule: Schedule, current: datetime) -> bool:
+        """补齐分别提交到两个库的入队游标或终态，不重复派发。"""
+
+        item = self._work.get_by_idempotency_key(
+            f"schedule:{schedule.id}:{schedule.anchor_at}"
+        )
+        if item is None:
+            return False
+        if item.status in _UNFINISHED_STATUSES and schedule.next_run_at is not None:
+            self._schedules.advance(schedule.id, next_run_at=None, now=current)
+        else:
+            self.record_terminal(item)
+        return True
 
     def _has_unfinished(self, schedule_id: str) -> bool:
         return any(

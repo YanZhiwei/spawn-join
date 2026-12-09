@@ -92,6 +92,32 @@ function Invoke-Checked {
     }
 }
 
+function Invoke-PersonalAgentTests {
+    param([string[]]$Arguments)
+
+    $report = [IO.Path]::GetTempFileName()
+    try {
+        Invoke-Checked 'uv' ($Arguments + @("--junitxml=$report"))
+        [xml]$results = Get-Content -LiteralPath $report -Raw -Encoding utf8
+        $required = @(
+            'test_tick_creates_latest_occurrence_and_counts_earlier_skipped',
+            'test_tick_is_idempotent_across_restart_and_coalesces_after_overlap',
+            'test_at_stays_enabled_without_redispatch_until_terminal[completed]',
+            'test_at_stays_enabled_without_redispatch_until_terminal[failed]'
+        )
+        foreach ($test in $required) {
+            $cases = $results.SelectNodes("//testcase[@name='$test']")
+            if ($cases.Count -ne 1 -or $cases[0].GetAttribute('classname') -cnotmatch '(?:^|\.)test_schedule$' -or
+                $cases[0].SelectSingleNode('failure|error|skipped')) {
+                throw "ADR-0022 regression must execute and pass: tests/test_schedule.py::$test"
+            }
+        }
+        Write-Host 'ADR-0022 scheduling regressions passed.'
+    } finally {
+        Remove-Item -LiteralPath $report -Force
+    }
+}
+
 function Get-VenvPython {
     param([string]$Directory)
     $relative = if ($IsWindows) { 'Scripts/python.exe' } else { 'bin/python' }
@@ -547,7 +573,12 @@ try {
                         '--pythonpath', $python, $source, $tests))
             }
             if ($Check -in @('all', 'test')) {
-                Invoke-Checked 'uv' ($run + @('pytest', '-c', $config, $tests, '-q'))
+                $testArguments = @('-c', $config, $tests, '-q')
+                if ($name -eq 'spawn-join-personal-agent') {
+                    Invoke-PersonalAgentTests ($run + @('python', '-m', 'pytest') + $testArguments)
+                } else {
+                    Invoke-Checked 'uv' ($run + @('pytest') + $testArguments)
+                }
             }
             if ($Check -in @('all', 'build')) {
                 Test-DistributionBuild $name $python

@@ -141,6 +141,46 @@ try {
     }
     $agentProbe = Join-Path $fixture 'packages/infra/agent-deepagents/tests/test_mcp_extra.py'
     $appName = 'spawn-join-personal-agent'
+    $appDirectory = Join-Path $fixture 'packages/apps/personal-agent'
+    $scheduleSource = Join-Path $appDirectory 'src/spawn_join_personal_agent/schedule.py'
+    $scheduleTests = Join-Path $appDirectory 'tests/test_schedule.py'
+    Copy-Item -LiteralPath "$root/packages/apps/personal-agent/tests/test_schedule.py" -Destination $scheduleTests
+    $scheduleCode = Get-Content -LiteralPath $scheduleSource -Raw
+    $testCode = Get-Content -LiteralPath $scheduleTests -Raw
+
+    $refactored = $scheduleCode.Replace('if self._has_unfinished(schedule.id):',
+        "has_unfinished = self._has_unfinished(schedule.id)`n        if has_unfinished:")
+    $drifted = $scheduleCode.Replace('due = schedule.latest_due(current)',
+        "due = schedule.latest_due(current)`n        if due is not None:`n            due = cursor")
+    $withoutRegression = $testCode -replace '(?ms)^def test_tick_creates_latest_occurrence_and_counts_earlier_skipped\(.*?(?=^def )', ''
+    if ($refactored -eq $scheduleCode -or $drifted -eq $scheduleCode -or $withoutRegression -eq $testCode) {
+        throw 'Cannot prepare the ADR-0022 scheduling fixtures.'
+    }
+
+    Set-Content -LiteralPath $scheduleSource -Value $refactored
+    Assert-GateResult 'ADR-0022 accepts a behavior-preserving schedule refactor' test $true `
+        'ADR-0022 scheduling regressions passed.' $appName
+    Set-Content -LiteralPath $scheduleSource -Value $drifted
+    Assert-GateResult 'ADR-0022 rejects replay of an older missed occurrence' test $false `
+        '::test_tick_creates_latest_occurrence_and_counts_earlier_skipped' $appName
+    Set-Content -LiteralPath $scheduleSource -Value $scheduleCode
+
+    Set-Content -LiteralPath $scheduleTests -Value $withoutRegression
+    Assert-GateResult 'ADR-0022 rejects a removed test when the remaining pytest tests pass' test $false `
+        'ADR-0022 regression must execute and pass: tests/test_schedule.py::test_tick_creates_latest_occurrence_and_counts_earlier_skipped' $appName
+    $skippedRegression = $testCode.Replace('def test_tick_creates_latest_occurrence_and_counts_earlier_skipped(',
+        "@pytest.mark.skip`ndef test_tick_creates_latest_occurrence_and_counts_earlier_skipped(")
+    Set-Content -LiteralPath $scheduleTests -Value $skippedRegression
+    Assert-GateResult 'ADR-0022 rejects a skipped required test' test $false `
+        'ADR-0022 regression must execute and pass: tests/test_schedule.py::test_tick_creates_latest_occurrence_and_counts_earlier_skipped' $appName
+    $missingAtFailure = $testCode.Replace(', (WorkStatus.FAILED, "error")', '').
+        Replace('ids=["completed", "failed"]', 'ids=["completed"]')
+    if ($missingAtFailure -eq $testCode) { throw 'Cannot remove the at failure case from the fixture.' }
+    Set-Content -LiteralPath $scheduleTests -Value $missingAtFailure
+    Assert-GateResult 'ADR-0022 requires the one-time failure case even when pytest passes' test $false `
+        'ADR-0022 regression must execute and pass: tests/test_schedule.py::test_at_stays_enabled_without_redispatch_until_terminal[failed]' $appName
+    Set-Content -LiteralPath $scheduleTests -Value $testCode
+
     Assert-GateResult 'installed app launcher prints help' build $true 'usage: personal-agent' $appName
     $brokenPersonalCall = $qualityText.Replace(
         'assert "personal-extra:call" in str(response)', 'assert False')

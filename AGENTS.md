@@ -128,6 +128,7 @@ import 按标准库、第三方、本地包分组，优先绝对导入，纯类�
 
 Quality 记录机械检查的结果。Standards 核对职责、依赖、可读性和公共 API，独立 Review 检查当前完整变更。以实际 base/HEAD、工作区内容、需求和检查配置核对证据身份，变化后重新确认。
 区分本机、远端 CI 和未执行的检查。
+涉及循环调度时，SD Review 和 Evidence 执行 [ADR-0022 核对](docs/development/quality-gates.md#adr-0022-review)。
 
 交付时列出路径、设计取舍、行为或迁移影响、命令与工作目录、退出码、结果、权限或数据流变化、复现步骤及剩余风险。报告中保留警告与阻塞。
 最后运行 `git diff --check` 和 `git status --short --branch` 核对实际范围。

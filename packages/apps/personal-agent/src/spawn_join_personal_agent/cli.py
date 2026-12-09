@@ -52,7 +52,7 @@ from .host import (
 )
 from .mcp_host import open_mcp, report_lines, summary_line
 from .memory import MemoryStore, MemoryStoreError
-from .schedule import Schedule, ScheduleService, ScheduleStore
+from .schedule import Schedule, ScheduleKind, ScheduleService, ScheduleStore
 from .scheduler import Scheduler
 from .work.models import WorkItem, WorkStatus
 from .work.store import WorkStore
@@ -528,7 +528,9 @@ def _schedule_list(store: ScheduleStore, args: argparse.Namespace) -> int:
     return 0
 
 
-def _schedule_manage(store: ScheduleStore, action: str, schedule_id: str) -> int:
+def _schedule_manage(
+    store: ScheduleStore, action: str, schedule_id: str, *, data_dir: Path
+) -> int:
     if action == "show":
         item = store.get(schedule_id)
         if item is None:
@@ -543,7 +545,12 @@ def _schedule_manage(store: ScheduleStore, action: str, schedule_id: str) -> int
         _write(f"schedule: paused {item.id} enabled=0")
         return 0
     if action == "resume":
-        item = store.resume(schedule_id)
+        plan = store.get(schedule_id)
+        if plan is not None and plan.kind is ScheduleKind.AT:
+            with WorkStore(data_dir / "work.db") as work:
+                item = ScheduleService(store, work).resume(schedule_id)
+        else:
+            item = store.resume(schedule_id)
         _write(f"schedule: resumed {item.id} enabled=1")
         return 0
     if action == "remove":
@@ -559,12 +566,13 @@ def _schedule_manage(store: ScheduleStore, action: str, schedule_id: str) -> int
 
 def _schedule(root: Path, args: argparse.Namespace) -> int:
     action = str(args.schedule_command)
-    with ScheduleStore(root / "data" / "schedules.db") as store:
+    data_dir = root / "data"
+    with ScheduleStore(data_dir / "schedules.db") as store:
         if action == "add":
             return _schedule_add(store, args)
         if action == "list":
             return _schedule_list(store, args)
-        return _schedule_manage(store, action, str(args.id))
+        return _schedule_manage(store, action, str(args.id), data_dir=data_dir)
 
 
 def _memory(root: Path, args: argparse.Namespace) -> int:
@@ -816,6 +824,13 @@ async def _serve_with_signals(
             loop.remove_signal_handler(signum)
 
 
+def _record_approval_outcome(data_dir: Path, store: WorkStore, item_id: str) -> None:
+    item = store.get(item_id)
+    if item is not None and item.schedule_id is not None:
+        with ScheduleStore(data_dir / "schedules.db") as schedules:
+            ScheduleService(schedules, store).record_terminal(item)
+
+
 async def _approve(
     config: AppConfig,
     bindings: ModelBindings | None,
@@ -841,6 +856,8 @@ async def _approve(
         record = book.get(str(args.record))
         if record is None:
             raise HostError(f"approve: unknown record: {args.record}")
+        if bindings is None and not args.reject:
+            raise HostError("approve: model bindings are required for approval resume")
         command = apply_decision(
             store,
             book,
@@ -850,22 +867,34 @@ async def _approve(
             message=str(args.message) if args.message else None,
         )
         if args.reject:
+            _record_approval_outcome(config.data_dir, store, record.work_item_id)
             _write(f"rejected {record.work_item_id}: no action executed")
             return 0
-        if bindings is None:
-            raise HostError("approve: model bindings are required for approval resume")
-        session = await open_host_session(config, models=bindings, interrupt_on=None)
+        assert bindings is not None
         try:
-            outcome = await _drive_to_outcome(
-                session,
-                store,
-                book,
-                item_id=record.work_item_id,
-                thread_id=record.thread_id,
-                invoke_input=command,
+            session = await open_host_session(
+                config, models=bindings, interrupt_on=None
             )
+            try:
+                outcome = await _drive_to_outcome(
+                    session,
+                    store,
+                    book,
+                    item_id=record.work_item_id,
+                    thread_id=record.thread_id,
+                    invoke_input=command,
+                )
+            finally:
+                await session.aclose()
+        except Exception as exc:
+            item = store.get(record.work_item_id)
+            failure = type(exc).__name__
+            if item is not None and item.status is WorkStatus.RUNNING:
+                store.mark(item.id, WorkStatus.FAILED, failure_category=failure)
+            _write(f"approve: work failed: {failure}", error=True)
+            return 1
         finally:
-            await session.aclose()
+            _record_approval_outcome(config.data_dir, store, record.work_item_id)
         _write(f"approved {record.work_item_id}: {outcome}")
     return 0
 
@@ -998,6 +1027,8 @@ async def _resolve_thread_approvals(
     book: ApprovalBook,
     thread_id: str,
     state: _ChatState,
+    *,
+    data_dir: Path,
 ) -> bool:
     """处理该 thread 在重启前遗留的 pending 审批；False 表示用户退出。"""
 
@@ -1008,6 +1039,7 @@ async def _resolve_thread_approvals(
             _write(f"chat: closed stale approval {record.id}")
             continue
         outcome = await _resolve_approval(session, store, book, record, state)
+        _record_approval_outcome(data_dir, store, record.work_item_id)
         if outcome == "exit":
             return False
     return True
@@ -1093,7 +1125,7 @@ async def _chat(
             _announce_auto_approve(session.auto_approved_tools)
             _write(f"chat: thread={thread_id}")
             if not await _resolve_thread_approvals(
-                session, store, book, thread_id, state
+                session, store, book, thread_id, state, data_dir=config.data_dir
             ):
                 return 1 if state.failed else 0
             await _chat_turn_loop(session, store, book, thread_id, state)

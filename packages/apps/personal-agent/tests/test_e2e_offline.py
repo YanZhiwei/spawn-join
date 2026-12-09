@@ -370,6 +370,73 @@ def test_us3_reject_flow_fails_without_executing(
         assert item.failure_category == "rejected"
 
 
+@pytest.mark.parametrize("decision", ["approve", "reject", "chat"])
+def test_at_plan_waits_for_approval_then_disables(
+    tmp_path: Path,
+    make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
+    make_models: Callable[[BaseChatModel], ModelBindings],
+    monkeypatch: pytest.MonkeyPatch,
+    decision: str,
+) -> None:
+    root = _root(tmp_path)
+    data = root / "data"
+    with ScheduleStore(data / "schedules.db") as schedules:
+        plan = schedules.add(
+            "写一条笔记",
+            kind=ScheduleKind.AT,
+            series_key="once",
+            at_time="2026-01-01T01:00:00+00:00",
+            timezone="UTC",
+            now=datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+        )
+    bindings = make_models(
+        make_sequence_model([_write_call("/notes.txt"), AIMessage(content="done")])
+    )
+    assert main(_argv(root, "run"), bindings=bindings) == 0
+    assert main(_argv(root, "schedule", "pause", plan.id)) == 0
+    with ScheduleStore(data / "schedules.db") as schedules:
+        paused = schedules.get(plan.id)
+        assert paused is not None and not paused.enabled and paused.next_run_at is None
+    assert main(_argv(root, "schedule", "resume", plan.id)) == 0
+    for _ in range(2):
+        assert main(_argv(root, "run"), bindings=bindings) == 0
+        with ScheduleStore(data / "schedules.db") as schedules:
+            pending = schedules.get(plan.id)
+            assert (
+                pending is not None and pending.enabled and pending.last_status is None
+            )
+        with WorkStore(data / "work.db") as work:
+            [item] = work.list_all()
+            assert item.status is WorkStatus.WAITING_APPROVAL
+            assert item.attempts == 1
+    with ApprovalBook(data / "approvals.db") as approvals:
+        [record] = approvals.pending()
+
+    if decision == "chat":
+        _feed_input(monkeypatch, ["a", "/exit"])
+        args = _argv(root, "chat", "--thread", record.thread_id)
+    else:
+        args = _argv(root, "approve", "--record", record.id)
+        if decision == "reject":
+            args.append("--reject")
+    assert main(args, bindings=bindings) == 0
+
+    rejected = decision == "reject"
+    with ScheduleStore(data / "schedules.db") as schedules:
+        result = schedules.get(plan.id)
+        assert result is not None and not result.enabled and result.next_run_at is None
+        assert result.last_status == ("error" if rejected else "ok")
+        assert result.last_error == ("rejected" if rejected else None)
+    with WorkStore(data / "work.db") as work:
+        [terminal] = work.list_all()
+        assert terminal.id == record.work_item_id
+        assert terminal.status is (
+            WorkStatus.FAILED if rejected else WorkStatus.COMPLETED
+        )
+    assert main(_argv(root, "schedule", "resume", plan.id)) == 1
+    assert (root / "workspace" / "notes.txt").is_file() is not rejected
+
+
 def test_us1_escape_write_is_confined_even_when_approved(
     tmp_path: Path,
     make_sequence_model: Callable[[list[AIMessage]], BaseChatModel],
@@ -558,9 +625,13 @@ def test_fake_clock_at_and_cron_dst_flow(tmp_path: Path) -> None:
             assert len(created) == 1
             current = schedules.get(once.id)
             assert current is not None
-            assert current.enabled is False and current.next_run_at is None
+            assert current.enabled is True and current.next_run_at is None
             assert service.tick(now=at_now + timedelta(hours=2)) == []
             assert work.count_by_status(WorkStatus.QUEUED) == 1
+            _complete_item(work, created[0].id, "done")
+            service.record_terminal(work.list_all()[0])
+            finished = schedules.get(once.id)
+            assert finished is not None and not finished.enabled
 
         dst_now = datetime(2026, 3, 6, 0, 0, tzinfo=UTC)
         daily = schedules.add(

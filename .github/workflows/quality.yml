@@ -78,6 +78,9 @@ jobs:
     name: Governance and gate regression
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,6 +103,8 @@ jobs:
         run: ./scripts/quality.ps1 -Check structure
       - name: Check shared evidence in the PR head
         if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/check-pr-evidence.ps1 -EventPath $env:GITHUB_EVENT_PATH
       - name: Check governance records
         run: ./scripts/quality.ps1 -Check governance
