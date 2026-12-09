@@ -632,7 +632,25 @@ class ScheduleStore:
         error: str | None = None,
         when: datetime | None = None,
     ) -> Schedule:
-        """记录终态结果，并在同一事务内停用一次性计划。"""
+        """记录终态结果；计划不存在时返回稳定错误。"""
+
+        updated = self.record_result_if_present(
+            schedule_id, status=status, result=result, error=error, when=when
+        )
+        if updated is None:
+            raise _category("schedule_invalid", f"not found: {schedule_id}")
+        return updated
+
+    def record_result_if_present(
+        self,
+        schedule_id: str,
+        *,
+        status: str,
+        result: str | None = None,
+        error: str | None = None,
+        when: datetime | None = None,
+    ) -> Schedule | None:
+        """在同一事务写回结果并停用 at，已删除的计划不会被补建。"""
 
         if status not in {"ok", "error", "skipped"}:
             raise _category("schedule_invalid", f"last_status: unknown: {status}")
@@ -653,8 +671,6 @@ class ScheduleStore:
                     (timestamp, status, summary, error, timestamp, schedule_id),
                 )
                 updated = self.get(schedule_id)
-                if updated is None:
-                    raise _category("schedule_invalid", f"not found: {schedule_id}")
         except sqlite3.Error as exc:
             raise _category("schedule_store", f"record_result failed: {exc}") from exc
         return updated
@@ -898,9 +914,7 @@ class ScheduleService:
     ) -> Schedule | None:
         """计划被删除时安静跳过；已运行的 work item 仍正常收口。"""
 
-        if self._schedules.get(schedule_id) is None:
-            return None
-        return self.record_result(
+        return self._schedules.record_result_if_present(
             schedule_id, status=status, result=result, error=error, when=when
         )
 

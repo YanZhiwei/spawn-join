@@ -12,6 +12,7 @@ from spawn_join_personal_agent import (
     ScheduleKind,
     ScheduleService,
     ScheduleStore,
+    WorkStatus,
     WorkStore,
 )
 from spawn_join_personal_agent import schedule as schedule_module
@@ -140,6 +141,35 @@ def test_recurring_result_keeps_pause_and_cursor_from_another_connection(
         service = ScheduleService(writer, work)
         assert service.tick(now=due + timedelta(hours=1)) == []
         assert work.list_all() == []
+
+
+def test_terminal_result_tolerates_plan_removed_before_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (
+        _store(tmp_path) as writer,
+        _store(tmp_path) as cli,
+        WorkStore(tmp_path / "work.db") as work,
+    ):
+        plan = _add_every(writer, timezone="UTC")
+        service = ScheduleService(writer, work)
+        [item] = service.tick(now=NOW + timedelta(hours=1))
+        work.mark(item.id, WorkStatus.RUNNING)
+        terminal = work.mark(item.id, WorkStatus.COMPLETED)
+
+        def remove_before_write(name: str, value: datetime) -> datetime:
+            if name == "when":
+                assert cli.remove(plan.id)
+            return value
+
+        with monkeypatch.context() as patch:
+            patch.setattr(schedule_module, "_require_aware", remove_before_write)
+            service.record_terminal(terminal)
+
+        assert writer.get(plan.id) is None
+        assert work.list_all() == [terminal]
+        with pytest.raises(HostRecurringScheduleError, match="not found"):
+            writer.record_result(plan.id, status="ok")
 
 
 def test_at_requires_future_timezone_aware_iso_and_normalizes_utc(
