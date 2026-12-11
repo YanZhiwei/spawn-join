@@ -1,3 +1,31 @@
+<!-- DELIVERY_CURRENT_OUTCOME_BEGIN -->
+## Current delivery outcome
+
+- **delivery_run**: agent-rules-20261211
+- **lane**: lightweight
+- **status**: delivered
+- **outcome**: merged
+- **provider**: github
+- **repository**: yanzhiwei/spawn-join
+- **number**: 137
+- **pull_request**: https://github.com/yanzhiwei/spawn-join/pull/137
+- **reviewed_head**: 32d6cc7f4ed9f1b578e72ff2c76b686fcf01c397
+- **original_pr_head**: 5cf8d8fa4091d5674d85e7bab3d85584354dcf05
+- **published_head_proof**: published-evidence-archive
+- **base_revision**: bbbd45b0a19cb07e1669a691550a44a112589023
+- **merged_revision**: 57661ce48539c248b2f7dd7ccd7bf5f0edf2e1c7
+- **effective_head**: 57661ce48539c248b2f7dd7ccd7bf5f0edf2e1c7
+- **merged_at**: 2026-12-11T13:24:24Z
+- **observed_at**: 2026-12-11T13:25:00Z
+- **outcome_recorded_at**: 2026-12-11T13:25:00Z
+- **verification_file**: .specify/delivery/agent-rules-20261211/runtime/observed-pr.json
+- **merge_proof**: evidence-archive
+<!-- DELIVERY_CURRENT_OUTCOME_END -->
+
+## Historical validation snapshots
+
+<!-- Existing validation, review, CI, and limitation content below is retained verbatim as historical evidence. -->
+
 # Delivery evidence — Agent 治理规则补充
 
 - **delivery_run**: agent-rules-20261211
@@ -8,6 +36,12 @@
 - **reviewed_head**: `32d6cc7f4ed9f1b578e72ff2c76b686fcf01c397`
 - **pull_request**: pending
 - **original_pr_head**: not-yet-published
+- **published_head**: `5cf8d8fa4091d5674d85e7bab3d85584354dcf05`
+- **reviewed_diff_archive**: runtime/published.diff
+- **reviewed_diff_archive_sha256**: `bcc45bc74ef372ec682665589d6d039e7a0d05e9f879aec9049fb3fa26699c09`
+- **reviewed_diff_archive_base**: `bbbd45b0a19cb07e1669a691550a44a112589023`
+- **reviewed_diff_archive_head**: `5cf8d8fa4091d5674d85e7bab3d85584354dcf05`
+- **reviewed_diff_archive_reviewed_head**: `32d6cc7f4ed9f1b578e72ff2c76b686fcf01c397`
 - **content_fingerprint**: `sha256:50f06951b2d893b0b5f599c37e24d9d8e7616dc68afd33a71e08627ee5926d6a`
 - **requirements_fingerprint**: `sha256:c21a16a548079f3b14c65abf77f7ff6b236b1b878b92de60d8bcd5922cf8a7dc`
 - **artifact_language**: 简体中文
