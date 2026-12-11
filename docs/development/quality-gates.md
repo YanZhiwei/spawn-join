@@ -9,7 +9,7 @@ Spec、Plan、Tasks 和人工 Standards Review 负责；机械检查不能代替
 |---|---|---|
 | 代码排版 | Black，88 列，Python 3.11 目标 | `--check` 发现需要重新格式化 |
 | import 分组/排序 | isort，Black profile，88 列 | `--check-only` 发现差异 |
-| 错误和复杂度 | Ruff E4/E7/E9/F/B/UP/T20/C90 | 任何启用规则违反；复杂度上限 10 |
+| 错误和复杂度 | Ruff E4/E7/E9/F/B/UP/T20/C90/PLR0912 | 任何启用规则违反；复杂度上限 10，分支上限 12 |
 | 类型 | Pyright strict，Python 3.11 / All | 类型诊断导致非零退出 |
 | 契约测试 | pytest，各包 `tests/` | 失败、收集错误或零测试（pytest exit 5） |
 | 包产物 | uv build、隔离 wheel 安装、pip check、isolated import | 任一步失败或缺少 wheel/sdist |
@@ -24,6 +24,18 @@ Ruff formatter/I 规则混用；CI 不运行自动修复。
 
 Black、isort、Ruff、Pyright、pytest 的版本范围归各包的 dev group 所有，实际版本归各自
 uv.lock 所有。这些开发工具不会进入 wheel 的 Requires-Dist。
+
+## 测试分层
+
+测试按契约边界分层，内部协作者使用真实实现，外部边界使用最小协议替身：
+
+- 单元测试覆盖纯函数、值对象、解析和状态机。新增或修改的单元测试不得用
+  `unittest.mock` 替换内部协作者；`tmp_path`、环境变量和注入时钟属于隔离手段。
+- 集成测试使用真实适配器或本地 loopback/stdio 辅助服务，覆盖持久化、协议、进程、
+  取消和清理。辅助服务只绑定本机临时端口，测试结束关闭并清理临时目录。
+- E2E 覆盖应用 README 的主要用户流程、安装后入口、配置、持久化、退出码和可观察
+  输出。离线脚本与隔离 wheel 安装测试继续作为 E2E 的组成部分。
+- 存量测试替身按独立 Feature 迁移；迁移期间不得新增同类用法。
 
 ## Prerequisites
 

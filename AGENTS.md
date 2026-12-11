@@ -92,11 +92,13 @@ OpenCode 使用 `/sd` 或 `/speckit.delivery.route`，Codex 使用 `$speckit-sd`
 
 按[宪法 IV](.specify/memory/constitution.md#iv-testable-contracts-and-precise-types)检查公共 API、非平凡函数、协议成员、构造器、回调与异步返回类型，包括 `-> None`。
 在 SDK、JSON 与环境变量边界解析校验并收窄类型。有业务语义的结构选用合适的 dataclass、TypedDict、Protocol 或枚举。使用 `Any`、裸容器、类型忽略或强制转换时说明理由。
+新增或修改的内部函数、内部类构造器和方法显式接收所需状态与参数；默认值仅用于 CLI、HTTP 和公共 SDK 边界，并由边界完成解析与校验。
 
 ### 4.3 Python 实现
 
 遵循项目最低 Python 3.11、PEP 8 与 PEP 257。使用四空格、一行一个主要语句和 88 列格式目标。
 import 按标准库、第三方、本地包分组，优先绝对导入，纯类型依赖用 `TYPE_CHECKING`，避免通配导入及循环依赖。命名使用 Python 约定，表达式、控制流或泛型难读时优先写清中间步骤。
+控制流优先使用早返回、提取函数和扁平分支；分支复杂度由 Ruff `C90` 与 `PLR0912` 约束。
 
 用 `pathlib.Path` 管理路径，显式管理资源生命周期，异步路径隔离阻塞 I/O 并正确 await。仅捕获能处理的具体异常，转换异常时用 `raise ... from ...`。
 库日志用模块级 `logging` 并脱敏。复核可变默认值、隐式全局状态及隐藏关键条件的推导式。
@@ -104,7 +106,8 @@ import 按标准库、第三方、本地包分组，优先绝对导入，纯类�
 
 ### 4.4 注释与文档
 
-- 注释解释原因、约束和兼容性。公共模块、协议及复杂边界用短 docstring 说明职责和不变量。长期设计理由写入拥有它的文档或 ADR。
+- 注释只说明设计动因、约束、兼容性和不变量，不复述实现。公共模块、协议及复杂边界保留最小 docstring，内容限于契约、参数、返回值和异常；长期设计理由写入拥有它的文档或 ADR。
+- 与用户沟通、PR 描述、Evidence 和中文文档按[Agent 沟通与写作规范](docs/development/agent-communication.md)执行；英文 README 按双语规则维护。
 - 自有 README 同目录维护 UTF-8 的完整简体中文 `README.md` 和英文 `README.en.md`。
   两份标题下均放 `[简体中文](README.md) | [English](README.en.md)`，互相对齐示例、语义与同语言导航。机器索引只维护一份，由译文链接。安装器管理的扩展和固定上游技能适用其来源约定。
 - 包 README 按“使用者 → 维护者”组织。前半说明用途、适用范围、状态与兼容性、安装、最短可运行示例、真实 API/CLI/配置及默认值、错误、限制和相邻包。
