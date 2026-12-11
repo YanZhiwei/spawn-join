@@ -71,6 +71,7 @@ spawn-join/
 | Spec Kit 模板、脚本和 workflow | [`.specify/`](../../.specify/) |
 | Python 包元数据和构建配置 | 各 Distribution 的 `pyproject.toml` |
 | 质量工具和运行命令 | [`quality-gates.md`](../development/quality-gates.md) |
+| Agent 沟通与写作规范 | [`agent-communication.md`](../development/agent-communication.md) |
 | Delivery 安装、配置和升级 | [`spec-kit-delivery.md`](../development/spec-kit-delivery.md) |
 | Python 源码关系和影响范围 | CodeGraph 索引 |
 

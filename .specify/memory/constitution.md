@@ -1,21 +1,28 @@
 <!--
 Sync Impact Report
-- Version change: unratified template -> 1.0.0
+- Version change: 1.0.0 -> 1.1.0
 - Modified principles:
   - Principle 1 placeholder -> I. Readability First
   - Principle 2 placeholder -> II. Cohesive Object-Oriented Design
   - Principle 3 placeholder -> III. DRY with Clear Ownership
   - Principle 4 placeholder -> IV. Testable Contracts and Precise Types
+  - Principle 4: add explicit internal state and parameter passing, default-value
+    boundaries, and test-layer evidence rules
   - Principle 5 placeholder -> V. Simplicity, Incremental Delivery, and Evidence
 - Added sections:
   - Architecture, Package, and Security Constraints
   - Development Workflow and Quality Gates
   - Amendment, versioning, and compliance rules under Governance
 - Removed sections: none; all template placeholders were replaced.
+- Amendment rationale: make internal dependencies and default values explicit,
+  and require real boundaries for integration and E2E evidence.
+- Impact: new or modified internal functions pass required state and parameters
+  explicitly; new or modified tests use real protocol boundaries or minimal
+  local doubles. Existing defaults and test doubles remain valid until the
+  migration Feature updates them.
 - Follow-up TODOs:
-  - Configure executable Ruff, Pyright, pytest, pre-commit, CI, and Spec Kit
-    extension hooks in a separate Feature; this Constitution defines the
-    required outcomes but does not install those tools.
+  - Audit existing default-parameter definitions and test doubles in a separate
+    Feature; this amendment applies to new and modified code.
 -->
 
 # SpawnJoin Constitution
@@ -63,10 +70,21 @@ Sync Impact Report
 `TypedDict`、`Protocol` 或枚举表达约束，避免无理由的 `Any`、裸 `dict`/`list` 和
 无说明的类型忽略。
 
+新增或修改的内部函数、内部类构造器、内部方法和内部协议实现必须显式接收所需状态
+与参数；默认值仅用于 CLI、HTTP 和公共 SDK 等外部接口，由该边界完成解析、校验和
+契约文档。内部状态通过构造器、参数或返回值传递，不使用隐式全局状态。存量内部
+默认参数在迁移 Feature 完成前保留现状，不得扩大使用范围。
+
 新增或修改行为必须覆盖成功路径、边界条件、异常、取消、超时和资源清理中与本次
 变更相关的部分。测试必须验证契约和可观察结果，而不是只追求代码行覆盖率。外部
 SDK、JSON、环境变量、文件、网络和用户输入必须在边界处解析、校验和收窄，不能让
 不可信的宽类型直接进入核心逻辑。
+
+新增或修改的单元测试不得用 `unittest.mock` 替换内部协作者。外部 SDK、网络、
+文件、数据库和进程边界使用真实实现、临时资源或符合真实协议的最小替身；`tmp_path`、
+环境变量和时钟注入属于隔离手段。集成测试覆盖持久化、协议和进程边界。端到端测试
+（E2E）覆盖应用 README 的主要用户流程、安装后入口和可观察输出。存量测试替身在
+迁移 Feature 完成前保留现状，不得扩大使用范围。
 
 理由：明确的类型和可执行测试共同构成模块化设计的安全网，使重构、复用和跨包演进
 能够被验证。
@@ -138,6 +156,10 @@ Feature 的 `tasks.md` 是唯一执行队列；实现不得绕过任务直接凭
 - `git diff --check`、变更路径和构建副作用检查；
 - 对外部服务、权限、持久化、并发或安全边界的专项验证。
 
+测试分层按 IV 执行：单元测试覆盖纯逻辑，集成测试覆盖真实边界，端到端测试覆盖
+应用 README 的主要用户流程和安装后入口。测试替身迁移期间，新增或修改的测试仍须
+先满足新的边界规则。
+
 质量门禁只能依据已经配置并实际执行的命令判定。工具尚未配置、环境或权限不可用、
 测试未运行时，结果必须标为未执行或 blocked，不得标记为 pass。标准审查还必须单独
 检查 DRY、模块拥有者、目录归属、公共 API、依赖方向、类型表达、边界测试和无关改动。
@@ -165,4 +187,4 @@ Feature 的 `tasks.md` 是唯一执行队列；实现不得绕过任务直接凭
 原因、影响、临时措施和失效条件。项目不得把静态阅读、工具存在或命令文本存在当作
 实际通过证据。
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-25 | **Last Amended**: 2026-10-25
+**Version**: 1.1.0 | **Ratified**: 2026-10-25 | **Last Amended**: 2026-12-11
