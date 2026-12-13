@@ -1326,5 +1326,7 @@ Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode �
 把 `quality.yml` 中 Linux job 的 `runs-on` 改为仓库变量 `CI_LINUX_RUNNER` 驱动，默认仍为
 `ubuntu-latest`；Windows 矩阵保留 `windows-latest`，另以 `CI_WINDOWS_RUNNER` 预留切换能力。
 为 `spawn-join` 注册 repo 级 self-hosted runner `pipeline-spawn-join` 并设置该变量，同时把
-fork PR 审批策略收紧为 `all_external_contributors`。改动范围、门禁结果、仓库外状态和未覆盖项见
+fork PR 审批策略收紧为 `all_external_contributors`。首次 PR CI 在自托管 runner 上暴露了
+MCP 装包探针的子进程缺 `LD_LIBRARY_PATH` 问题，已在探针的 `mcpServers.env` 显式传递该变量
+修复。改动范围、门禁结果、仓库外状态和未覆盖项见
 [本次验证记录](evidence/ci-self-hosted-runner.md)。

@@ -17,6 +17,8 @@
 - `.github/workflows/quality.yml`：`packages`、`governance`、`quality-gate` 三个 job 的
   `runs-on` 改为仓库变量驱动。`CI_LINUX_RUNNER` 默认 `["ubuntu-latest"]`，`CI_WINDOWS_RUNNER`
   默认 `["windows-latest"]`。未设置变量时行为与改动前完全一致。
+- `scripts/quality.ps1`：personal-agent 的 MCP 装包探针在 `mcpServers.env` 显式传递
+  `HOME`、`PATH`、`USER` 与 `LD_LIBRARY_PATH`，修复自托管 runner 上的子进程启动失败。
 - `harness/build-log.md`：登记本次改动。
 - `harness/evidence/ci-self-hosted-runner.md`：本记录。
 
@@ -35,10 +37,28 @@
 |---|---:|---|
 | `uvx --from actionlint-py==1.7.12.25 actionlint -no-color` | 0 | 工作流无告警 |
 | PyYAML `safe_load` 读取三处 `runs-on` | 0 | 折叠标量折叠为单行表达式，`${{ ... }}` 未被换行截断 |
+| 7 段内嵌 Python 探针 `py_compile` | 0 | 全部通过 |
 | `pwsh -NoProfile -File scripts/quality.ps1 -Check structure` | 0 | 0 error；含包覆盖比对 |
-| `pwsh -NoProfile -File scripts/quality.ps1 -Check docs` | 0 | 234 shared files / 1108 local links |
+| `pwsh -NoProfile -File scripts/quality.ps1 -Check docs` | 0 | 235 shared files / 1109 local links |
 | `pwsh -NoProfile -File scripts/quality.ps1 -Check governance` | 0 | 0 error，4 条既有 freshness warning |
 | `git diff --check` | 0 | 无空白错误 |
+
+## CI finding on the self-hosted runner
+
+首次 PR CI（run `49073733511`）在自托管 runner 上执行 `Governance and gate regression`
+时失败，暴露了与 runner 选择相关的环境差异：
+
+- 失败步骤：`Test gate failure paths` → `scripts/test-quality.ps1` 的
+  `installed app launcher prints help`。
+- 直接错误：
+  `installed-personal-mcp/bin/python: error while loading shared libraries:
+  libpython3.11.so.1.0: cannot open shared object file: No such file or directory`，
+  随后 MCP 客户端报 `MCPError: Connection closed`。
+- 根因：`setup-python` 的 Linux 解释器动态链接 `libpython3.11.so.1.0`，依赖
+  `LD_LIBRARY_PATH` 定位；MCP stdio 客户端只向子进程传递白名单环境变量，探针启动的
+  `venv/bin/python` 因此找不到该库。托管镜像自带可用的库搜索路径，自托管镜像没有。
+- 修复范围：只改探针的 `mcpServers.env`，不改变被测产品代码，也不传 `PYTHONPATH`
+  （保持已安装 wheel 的隔离语义）。
 
 ## External state changed outside this repository
 
