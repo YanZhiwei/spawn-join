@@ -21,7 +21,13 @@ defaults:
 jobs:
   packages:
     name: ${{ matrix.package }} / ${{ matrix.platform.os }} / Python ${{ matrix.platform.python }}
-    runs-on: ${{ matrix.platform.os }}
+    # Linux legs can move to a self-hosted runner by setting CI_LINUX_RUNNER to
+    # a JSON label array; Windows legs follow CI_WINDOWS_RUNNER. Actions has no
+    # runner failover, so the switch stays explicit and reversible.
+    runs-on: >-
+      ${{ matrix.platform.os == 'windows-latest'
+      && fromJSON(vars.CI_WINDOWS_RUNNER || '["windows-latest"]')
+      || fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -76,7 +82,7 @@ jobs:
 
   governance:
     name: Governance and gate regression
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -138,7 +144,7 @@ jobs:
     name: Quality Gate
     if: ${{ always() }}
     needs: [packages, governance]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     steps:
       - name: Require every prerequisite to succeed

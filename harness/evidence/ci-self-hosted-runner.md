@@ -1,0 +1,63 @@
+# Evidence — CI 允许 Linux job 切到 self-hosted runner（Lightweight）
+
+## Identity and scope
+
+- **route**: Lightweight（只改 CI runner 选择，无产品源码、依赖或运行时行为变化）
+- **feature_id**: 不适用（独立 CI 配置改动，非 Feature run）
+- **phase_id**: `ci-self-hosted-runner`
+- **base_revision**: `b6473644f0dd941a78f6e9a6f44fb38c32fe2bdb`
+- **head_revision**: working-tree（分支 `ci/self-hosted-runner`；实际发布提交见 PR 的 `headRefOid`）
+- **working_directory**: `D:\Repos\spawn-join`
+- **recorded_at**: 2026-12-13
+- **environment**: Windows 10.0.26300；PowerShell 7；uv；actionlint 1.7.12.25
+- **result**: pass
+
+## Changed paths
+
+- `.github/workflows/quality.yml`：`packages`、`governance`、`quality-gate` 三个 job 的
+  `runs-on` 改为仓库变量驱动。`CI_LINUX_RUNNER` 默认 `["ubuntu-latest"]`，`CI_WINDOWS_RUNNER`
+  默认 `["windows-latest"]`。未设置变量时行为与改动前完全一致。
+- `harness/build-log.md`：登记本次改动。
+- `harness/evidence/ci-self-hosted-runner.md`：本记录。
+
+## Design notes
+
+- GitHub Actions 没有 runner 失败回退，切换必须显式。变量驱动是为了让 self-hosted 与
+  GitHub-hosted 之间可切换而不改文件，和 `activa` 已有的 `CI_LINUX_RUNNER` 约定一致。
+- Windows 矩阵保留 `windows-latest`：公开仓库的标准托管 runner 独立免费，且仓库存在
+  真实 Windows 专属路径（`default_data_dir()` 的 `%LOCALAPPDATA%` 分支、NTFS junction 的
+  目录链接校验、`zmq.asyncio` 的 selector event loop），移除会失去唯一执行环境。
+- `matrix.package` 未改动，`package-coverage.ps1` 的比对输入保持 9 个 Distribution。
+
+## Verification
+
+| Actual command/check | Exit | Result |
+|---|---:|---|
+| `uvx --from actionlint-py==1.7.12.25 actionlint -no-color` | 0 | 工作流无告警 |
+| PyYAML `safe_load` 读取三处 `runs-on` | 0 | 折叠标量折叠为单行表达式，`${{ ... }}` 未被换行截断 |
+| `pwsh -NoProfile -File scripts/quality.ps1 -Check structure` | 0 | 0 error；含包覆盖比对 |
+| `pwsh -NoProfile -File scripts/quality.ps1 -Check docs` | 0 | 234 shared files / 1108 local links |
+| `pwsh -NoProfile -File scripts/quality.ps1 -Check governance` | 0 | 0 error，4 条既有 freshness warning |
+| `git diff --check` | 0 | 无空白错误 |
+
+## External state changed outside this repository
+
+- 为 `YanZhiwei/spawn-join` 注册了 repo 级 self-hosted runner `pipeline-spawn-join`
+  （Linux/X64，标签 `spawn-join`，以 systemd 服务运行）。注册动作发生在目标虚机上，不在 Git 中。
+- 仓库变量 `CI_LINUX_RUNNER` 设为 `["self-hosted","spawn-join"]`。合并本 PR 前该变量不生效。
+- fork PR 审批策略由 `first_time_contributors` 改为 `all_external_contributors`，已通过
+  `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval` 复核。
+
+## Limitations
+
+- 本记录不包含 self-hosted runner 上的实际 CI 执行结果。真实的 `Quality Gate` 结果由本 PR
+  的 Checks 提供，未合并前不能视为已验证。
+- 单台 runner 一次只执行一个 job，18 个 Linux 组合会串行排队；本次不增加 runner 实例数，
+  也不评估吞吐是否满足需要。
+- 未验证 self-hosted runner 上 `pwsh`、`uv`、Node、PSGallery 可用性以外的环境假设；这些
+  依赖由 `setup-*` Action 或虚机镜像提供，实际结果以 PR Checks 为准。
+- 公开仓库使用 self-hosted runner 的残余风险未消除：fork PR 的代码仍在维护者的虚机上执行，
+  收紧审批只降低自动触发的概率。本次未改为私有仓库，也未引入独立的一次性 runner。
+- 本地预检 `check-pr-evidence.ps1` 需要在 `[Console]::OutputEncoding` 为 UTF-8 时运行：默认
+  OEM 代码页会把 `git cat-file` 的中文输出错误解码并吞掉换行，使 `phase_id`、
+  `working_directory` 等字段解析缺项。CI 的 Ubuntu 默认 UTF-8，不受此影响。
