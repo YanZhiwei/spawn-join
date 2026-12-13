@@ -7,13 +7,13 @@
 - working_directory: `D:\Repos\spawn-join`
 - recorded_at: 2026-12-13
 - result: pass
-- status: pending-publication
+- status: delivered
 - environment: Windows，Specify CLI 1.5.0，Python 3.13.9，Bundle 最低 CLI 1.2.3
 
 本次是安装操作，不是 Delivery Run。通过正式发布的 Bundle 将 SpawnJoin 从 v0.7.3 升至
 v0.9.0，跨过 v0.7.4、v0.7.5、v0.8.0、v0.8.1 和 v0.8.2。先在同一提交的隔离 Git worktree
 演练，再更新当前工作区。`head_revision` 是安装前的 Git HEAD；安装后的受管文件变化与本次
-文档更新保存在工作区，等待单独授权的提交与 PR。
+文档更新经 [PR #139](https://github.com/YanZhiwei/spawn-join/pull/139) 合入 `main`。
 
 发布说明见 [v0.9.0 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.9.0)。
 新增的 `skill_routes`、`method_adapters` 和 `requirement_test_gate` 都是可选配置：缺少
@@ -81,8 +81,11 @@ Codex 现有 49 个 `speckit-*` Skills，另保留项目固定的 `fireworks-tec
 ## PR、CI 与合并结果
 
 - `pull_request`: [SpawnJoin #139](https://github.com/YanZhiwei/spawn-join/pull/139)
-- `original_pr_head`: not-yet-published
-- `ci_run`: pending
-- `merged_revision`: pending
+- `original_pr_head`: `32cd421d25db3b5e5d0d13d9ebb0fd97b23e43cd`
+- `ci_run`: [Quality 49059687148](https://github.com/YanZhiwei/spawn-join/actions/runs/49059687148)，29 项作业全部通过
+- `merged_revision`: `d70e9550fb25d423969f27176c9d99309c7879d7`
+- `merged_at`: `2026-12-13T03:13:56Z`
+- `observed_at`: `2026-12-13T03:14:20Z`（GitHub API 响应时间）
 
-提交、推送和创建 PR 已获得维护者授权。合并后用实际 GitHub 观测更新本节与 `status`。
+提交、推送和创建 PR 经维护者授权；#139 已按 squash 方式合并到 `main`。合并提交的文件树与通过
+CI 的源提交 `32cd421` 相同，`chore/delivery-v090-upgrade` 源分支已删除。本节随记录 PR 回填。
