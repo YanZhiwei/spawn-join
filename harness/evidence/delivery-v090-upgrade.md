@@ -80,9 +80,9 @@ Codex 现有 49 个 `speckit-*` Skills，另保留项目固定的 `fireworks-tec
 
 ## PR、CI 与合并结果
 
-- `pull_request`: pending
+- `pull_request`: [SpawnJoin #139](https://github.com/YanZhiwei/spawn-join/pull/139)
 - `original_pr_head`: not-yet-published
 - `ci_run`: pending
 - `merged_revision`: pending
 
-提交、推送、创建或合并 PR 需要单独授权。合并后用实际 GitHub 观测更新本节与 `status`。
+提交、推送和创建 PR 已获得维护者授权。合并后用实际 GitHub 观测更新本节与 `status`。
