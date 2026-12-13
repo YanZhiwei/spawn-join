@@ -61,6 +61,13 @@ jobs:
           version: '0.13.5'
           enable-cache: true
           cache-dependency-glob: 'packages/**/uv.lock'
+      # setup-python 的 Linux 解释器动态链接 libpython，依赖 LD_LIBRARY_PATH；MCP
+      # stdio 客户端不会把它传给启动的服务进程。uv 管理的 CPython 可重定位，因此在
+      # 自托管 runner 上改用后者，避免依赖 host 侧的库路径配置。
+      - name: Prefer uv-managed Python on self-hosted runners
+        if: runner.environment == 'self-hosted'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value 'UV_PYTHON_PREFERENCE=only-managed'
       - name: Check distribution (Agent includes MCP extra and wheel variants)
         env:
           PACKAGE_DIST: ${{ matrix.package }}

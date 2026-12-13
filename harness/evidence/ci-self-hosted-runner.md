@@ -16,7 +16,8 @@
 
 - `.github/workflows/quality.yml`：`packages`、`governance`、`quality-gate` 三个 job 的
   `runs-on` 改为仓库变量驱动。`CI_LINUX_RUNNER` 默认 `["ubuntu-latest"]`，`CI_WINDOWS_RUNNER`
-  默认 `["windows-latest"]`。未设置变量时行为与改动前完全一致。
+  默认 `["windows-latest"]`。未设置变量时行为与改动前完全一致。自托管 Linux 上的 `packages`
+  job 额外设 `UV_PYTHON_PREFERENCE=only-managed`。
 - `scripts/quality.ps1`：personal-agent 的 MCP 装包探针在 `mcpServers.env` 显式传递
   `HOME`、`PATH`、`USER` 与 `LD_LIBRARY_PATH`，修复自托管 runner 上的子进程启动失败。
 - `harness/build-log.md`：登记本次改动。
@@ -60,6 +61,18 @@
 - 修复范围：只改探针的 `mcpServers.env`，不改变被测产品代码，也不传 `PYTHONPATH`
   （保持已安装 wheel 的隔离语义）。
 
+同一轮 CI 的后续 job 暴露了同一根因的第二处：
+
+- `spawn-join-agent-deepagents / ubuntu-latest / Python 3.11` 与 `3.14` 在
+  `tests/test_mcp_lifecycle.py` 有 28 项失败（`McpLoadError: connect/upstream_error`、
+  `MCPError: Connection closed`、部分 `TimeoutError`），日志中同样是
+  `packages/infra/agent-deepagents/.venv/bin/python: error while loading shared libraries:
+  libpython3.11.so.1.0`。
+- 这些测试由产品 fixture 启动 MCP 服务进程，修复它们需要改 `packages/` 下的测试代码，
+  因此本次改为从环境侧解决：自托管 Linux 的 `packages` job 设
+  `UV_PYTHON_PREFERENCE=only-managed`，让 uv 使用可重定位的 CPython，不再依赖
+  `LD_LIBRARY_PATH`。托管 runner 与 Windows 不受影响。
+
 ## External state changed outside this repository
 
 - 为 `YanZhiwei/spawn-join` 注册了 repo 级 self-hosted runner `pipeline-spawn-join`
@@ -81,3 +94,6 @@
 - 本地预检 `check-pr-evidence.ps1` 需要在 `[Console]::OutputEncoding` 为 UTF-8 时运行：默认
   OEM 代码页会把 `git cat-file` 的中文输出错误解码并吞掉换行，使 `phase_id`、
   `working_directory` 等字段解析缺项。CI 的 Ubuntu 默认 UTF-8，不受此影响。
+- 自托管 Linux 的 `packages` job 改用 uv 管理的 CPython，补丁版本可能与托管 runner 的
+  `setup-python` 相差；这是规避 host 侧 libpython 搜索路径的代价。若在虚机为
+  `_work/_tool/Python/*/x64/lib` 配置 `ldconfig`，可以删掉该分支并恢复完全一致的运行时。

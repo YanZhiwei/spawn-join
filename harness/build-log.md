@@ -1328,5 +1328,6 @@ Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode �
 为 `spawn-join` 注册 repo 级 self-hosted runner `pipeline-spawn-join` 并设置该变量，同时把
 fork PR 审批策略收紧为 `all_external_contributors`。首次 PR CI 在自托管 runner 上暴露了
 MCP 装包探针的子进程缺 `LD_LIBRARY_PATH` 问题，已在探针的 `mcpServers.env` 显式传递该变量
-修复。改动范围、门禁结果、仓库外状态和未覆盖项见
+修复；同一根因导致 `agent-deepagents` 的 MCP 生命周期测试失败，改为在自托管 Linux 的
+`packages` job 使用 uv 管理的 CPython。改动范围、门禁结果、仓库外状态和未覆盖项见
 [本次验证记录](evidence/ci-self-hosted-runner.md)。
