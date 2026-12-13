@@ -1320,3 +1320,14 @@ Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode �
 自有内容与 8 份 `*-config.yml` 保留，Codex/OpenCode 双宿主入口刷新并保持 OpenCode 默认。
 新增的 `skill_routes`、`method_adapters`、`requirement_test_gate` 保持缺省。安装命令、
 检查、配置保留、运行状态和未覆盖范围见[本次安装记录](evidence/delivery-v090-upgrade.md)。
+
+## 2026-12-13 — CI 允许 Linux job 切到 self-hosted runner（Lightweight）
+
+把 `quality.yml` 中 Linux job 的 `runs-on` 改为仓库变量 `CI_LINUX_RUNNER` 驱动，默认仍为
+`ubuntu-latest`；Windows 矩阵保留 `windows-latest`，另以 `CI_WINDOWS_RUNNER` 预留切换能力。
+为 `spawn-join` 注册 repo 级 self-hosted runner `pipeline-spawn-join` 并设置该变量，同时把
+fork PR 审批策略收紧为 `all_external_contributors`。首次 PR CI 在自托管 runner 上暴露了
+MCP 装包探针的子进程缺 `LD_LIBRARY_PATH` 问题，已在探针的 `mcpServers.env` 显式传递该变量
+修复；同一根因导致 `agent-deepagents` 的 MCP 生命周期测试失败，改为在自托管 Linux 的
+`packages` job 使用 uv 管理的 CPython。改动范围、门禁结果、仓库外状态和未覆盖项见
+[本次验证记录](evidence/ci-self-hosted-runner.md)。

@@ -385,6 +385,7 @@ assert importlib.util.find_spec("mcp") is None, "base wheel installed MCP"
     $extraProbe = @'
 import asyncio
 import json
+import os
 import sys
 import tempfile
 from importlib.metadata import distribution
@@ -418,9 +419,14 @@ async def main() -> None:
             encoding="utf-8",
         )
         config = root / "mcp.json"
+        # 客户端只把这里列出的环境变量传给子进程。venv 复用共享库解释器时，
+        # 缺 LD_LIBRARY_PATH 会让子进程在自托管 runner 上直接启动失败。
+        passthrough = ("HOME", "PATH", "USER", "LD_LIBRARY_PATH")
+        server_env = {n: os.environ[n] for n in passthrough if n in os.environ}
         config.write_text(json.dumps({"mcpServers": {"local": {
             "command": sys.executable,
             "args": [str(server)],
+            "env": server_env,
         }}}), encoding="utf-8")
         async with open_mcp(config) as tools:
             assert tools.report.status == "ready"

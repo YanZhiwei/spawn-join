@@ -21,7 +21,13 @@ defaults:
 jobs:
   packages:
     name: ${{ matrix.package }} / ${{ matrix.platform.os }} / Python ${{ matrix.platform.python }}
-    runs-on: ${{ matrix.platform.os }}
+    # Linux legs can move to a self-hosted runner by setting CI_LINUX_RUNNER to
+    # a JSON label array; Windows legs follow CI_WINDOWS_RUNNER. Actions has no
+    # runner failover, so the switch stays explicit and reversible.
+    runs-on: >-
+      ${{ matrix.platform.os == 'windows-latest'
+      && fromJSON(vars.CI_WINDOWS_RUNNER || '["windows-latest"]')
+      || fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -55,6 +61,13 @@ jobs:
           version: '0.13.5'
           enable-cache: true
           cache-dependency-glob: 'packages/**/uv.lock'
+      # setup-python 的 Linux 解释器动态链接 libpython，依赖 LD_LIBRARY_PATH；MCP
+      # stdio 客户端不会把它传给启动的服务进程。uv 管理的 CPython 可重定位，因此在
+      # 自托管 runner 上改用后者，避免依赖 host 侧的库路径配置。
+      - name: Prefer uv-managed Python on self-hosted runners
+        if: runner.environment == 'self-hosted'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value 'UV_PYTHON_PREFERENCE=only-managed'
       - name: Check distribution (Agent includes MCP extra and wheel variants)
         env:
           PACKAGE_DIST: ${{ matrix.package }}
@@ -76,7 +89,7 @@ jobs:
 
   governance:
     name: Governance and gate regression
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -138,7 +151,7 @@ jobs:
     name: Quality Gate
     if: ${{ always() }}
     needs: [packages, governance]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_LINUX_RUNNER || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     steps:
       - name: Require every prerequisite to succeed
