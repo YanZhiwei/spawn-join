@@ -23,9 +23,12 @@ stage's identity, verdict, HEAD, report, ordered `evidence` references, and
 `data`) and the normalized envelope at the exact supplied `runtime_result` path,
 copying the pending `scope`, ticket, and input fingerprint. For a pass, include
 `data.dependencies` with exactly the current `quality` and `standards` owner
-receipts (`stage, ticket, input_fingerprint, verdict, report, native_receipt`);
-never fabricate an envelope, change a fingerprint, or treat a successful model/host exit as a review
-pass. Translate the native Reviewer report into the envelope without changing its
+receipts (`stage, ticket, input_fingerprint, verdict, report, native_receipt`).
+When the pending outgoing input includes `adr_review`, give it to the same
+reviewer and carry the reviewer-authored `data.adr_review` through unchanged
+using the runtime contract. Use the reviewer's results from this ticket only.
+Never fabricate an envelope, change a fingerprint, or treat a successful
+model/host exit as a review pass. Translate the native Reviewer report into the envelope without changing its
 judgment: `fresh-context` -> `independent`, `self-review` -> `self-review`, an
 explicit user-accepted degradation -> `accepted-self-review` plus its `acceptance`
 reference; dimension objects -> the six envelope strings; the native coverage
@@ -75,8 +78,16 @@ an implementer's self-review or a checklist of test successes.
 4. The reviewer reads and returns the structured report from the template.
    Review is read-only: do not edit source, task state, index, branches, commits,
    or tracker resources. Do not dispatch additional reviewers from the reviewer.
+   The final acceptance observation belongs to `speckit.delivery.skill` after
+   Review. A focused browser probe may write a review-specific transcript under
+   `runtime/`, but Review must not create, update, or reference the final
+   `observations/result.md`.
    Reuse valid Quality/Standards evidence for exactly the same code and scope;
    independently judge all six dimensions instead of skipping quality/design.
+   At `scope=outgoing-diff`, apply the template's Architecture and maintainability
+   closeout within this same review for every lane. Return its advisory
+   `architecture_maintainability` summary with the native report and carry it
+   unchanged in runtime data when runtime transport is used.
    When a repair affected any README-affecting surface defined by package-readme
    (public API/CLI/config/default, compatibility, dependencies, error behavior,
    development/test commands, release/versioning, ownership), verify its
@@ -84,14 +95,19 @@ an implementer's self-review or a checklist of test successes.
    policy; a required blocked or stale refresh is a compatibility/documentation
    coverage gap.
 5. The coordinator checks the report, records it, and presents findings and
-   per-dimension verdicts to the user. Validate the `method_receipt` when an
+   per-dimension verdicts to the user, including the outgoing architecture and
+   maintainability summary. An older report without that summary is presented
+   as unavailable with its reason. Apply the existing verdict and coverage rules.
+   Validate the `method_receipt` when an
    external method was selected: status/provider, entrypoint, origin/revision,
    resource hashes, fallback reason, restrictions, and input identity must match
    the verified selection; a missing or mismatched receipt is an incomplete
-   report, not a pass. Keep one current report and stable finding
-   IDs at `.specify/delivery/<feature-or-run>/reviews/<scope>/review.yml` when an
-   actual run location exists, honoring artifact policy; otherwise preserve it
-   explicitly in context. Exclude only declared review/receipt bookkeeping from
+   report, not a pass. Preserve stable finding IDs. With a pending runtime
+   ticket, write `reviews/<scope>/review-<ticket>.yml` inside the run and let the
+   runtime result identify the current report. Preserve the bytes of earlier
+   reports referenced by receipts. Standalone review can persist at
+   `reviews/<scope>/review.yml` in the actual run, or in context when no run
+   directory exists. Honor artifact policy. Exclude only declared review/receipt bookkeeping from
    the reviewed-content fingerprint, not source/tests/spec/policy changes.
 6. Reconcile every earlier unresolved finding explicitly. Missing from this
    output does not mean resolved. A changed HEAD, worktree content, requirements,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Delivery coordinator state and dispatch decisions, without model calls.
+"""Validate Delivery coordinator state and guard native dispatch.
 
 Native owners judge quality; this module checks transport, identity, freshness,
 completeness, and bounded transitions. See ../templates/runtime.md.
@@ -8,26 +8,34 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import contextmanager
+import errno
+import fnmatch
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+from pathlib import PurePosixPath
 import re
 import stat
 import subprocess
 import sys
 import tempfile
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from typing import Any
+from xml.etree import ElementTree
 
 
 SCHEMA = 1
 NATIVE_RECEIPT_SCHEMA = 1
 TASK_CLOSURE_SCHEMA = 1
+TRANSFER_SCHEMA = 1
 LANES = {"feature", "bugfix", "lightweight"}
 APPROVAL_SOURCES = {"workflow-gate", "user-reply", "imported", "unspecified"}
+REQUIRED_APPROVALS = {"feature": ("scope", "design", "execution"), "bugfix": ("assessment",), "lightweight": ()}
 PHASES = {"intake", "exploration", "planning", "tasks", "execution", "verification", "handoff"}
 DIMENSIONS = {
     "requirements", "code_quality", "architecture", "correctness",
@@ -63,6 +71,13 @@ RESULT_INPUT_KEYS = {
 PLANNING_OUTPUT_NAMES = {"research.md", "data-model.md", "quickstart.md"}
 PLANNING_RUN_NAMES = {"exploration.md", "code-context.md", "decision-context.md", "slices.md"}
 CANONICAL_RUN_INPUT_NAMES = {"exploration.md", "slices.md", "decision-context.md", "code-context.md", "simplifications.md"}
+ADR_REVIEW_POLICY = ".specify/adr-review.json"
+DEFAULT_REQUIREMENT_TEST_GATE = {
+    "mode": "required",
+    "id_prefixes": ("FR", "NFR", "AC", "SC", "US"),
+    "allow_not_applicable": True,
+}
+TELEMETRY_SCHEMA = 1
 
 
 class ProtocolError(ValueError):
@@ -75,6 +90,20 @@ def digest(value: bytes) -> str:
 
 def encoded(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def archive_member(value: str) -> str:
+    """Normalize and reject unsafe ZIP member names."""
+
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise ProtocolError("Transfer archive member names must be nonempty POSIX paths.")
+    path = PurePosixPath(value)
+    if path.is_absolute() or ".." in path.parts:
+        raise ProtocolError("Transfer archive contains a path outside its declared root.")
+    normalized = path.as_posix()
+    if normalized in {".", ""} or normalized != value:
+        raise ProtocolError("Transfer archive member path is not normalized.")
+    return normalized
 
 
 def safe_id(value: str) -> str:
@@ -125,6 +154,90 @@ def text_fields(text: str) -> dict[str, str]:
 
 def fields(path: Path) -> dict[str, str]:
     return text_fields(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def executed_test_count(path: Path) -> int | None:
+    """Count executed tests from a runner's original report or summary."""
+    report = path.read_text(encoding="utf-8-sig", errors="replace")
+    if report.lstrip().startswith("<"):
+        try:
+            document = ElementTree.fromstring(report)
+        except ElementTree.ParseError:
+            return None
+        if document.tag in {"testsuites", "testsuite"}:
+            return sum(case.find("skipped") is None for case in document.iter("testcase"))
+        return None
+    total = re.findall(r"^\s*# tests (\d+)\s*$", report, re.MULTILINE)
+    if total:
+        skipped = re.findall(r"^\s*# skipped (\d+)\s*$", report, re.MULTILINE)
+        todo = re.findall(r"^\s*# todo (\d+)\s*$", report, re.MULTILINE)
+        return int(total[-1]) - int(skipped[-1] if skipped else 0) - int(todo[-1] if todo else 0)
+    total = re.findall(r"^Ran (\d+) tests? in ", report, re.MULTILINE)
+    if total:
+        skipped = re.findall(r"^(?:OK|FAILED) \([^\n)]*skipped=(\d+)", report, re.MULTILINE)
+        return int(total[-1]) - int(skipped[-1] if skipped else 0)
+    totals = re.findall(r"(?:^|[= ]+)Tests? run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)", report, re.MULTILINE)
+    if totals:
+        total, skipped = totals[-1]
+        return int(total) - int(skipped)
+    dotnet = re.findall(r"^.*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*\d+,\s*Total:\s*\d+", report, re.MULTILINE)
+    if dotnet:
+        failed, passed = dotnet[-1]
+        return int(failed) + int(passed)
+    jest = re.findall(r"^\s*Tests:\s*([^\n]+\d+ total)\s*$", report, re.MULTILINE)
+    if jest:
+        return sum(int(value) for value in re.findall(r"(\d+) (?:passed|failed)\b", jest[-1]))
+    for line in reversed(report.splitlines()):
+        summary = line.strip("= ")
+        if re.fullmatch(r"no tests ran in \S+", summary):
+            return 0
+        if re.fullmatch(r"(?:\d+ [a-z]+(?:, | in \S+$))+", summary):
+            return sum(int(value) for value in re.findall(r"(\d+) (?:passed|failed|xpassed|xfailed)\b", summary))
+    go_tests = re.findall(r"^\s*--- (?:PASS|FAIL): \S+ \(", report, re.MULTILINE)
+    return len(go_tests) if go_tests else None
+
+
+def _yaml_list_value(value: str) -> list[str]:
+    value = value.split("#", 1)[0].strip()
+    if not value:
+        return []
+    if not (value.startswith("[") and value.endswith("]")):
+        return [value.strip("\"'")]
+    value = value[1:-1].strip()
+    if not value:
+        return []
+    return [
+        item.strip().strip("\"'")
+        for item in re.split(r",\s*", value)
+        if item.strip()
+    ]
+
+
+def _expand_quality_pattern(pattern: str) -> list[str]:
+    match = re.search(r"\{([^{}]+)\}", pattern)
+    if not match:
+        return [pattern]
+    return [
+        expanded
+        for value in match[1].split(",")
+        for expanded in _expand_quality_pattern(
+            pattern[:match.start()] + value + pattern[match.end():]
+        )
+    ]
+
+
+def _quality_pattern_matches(path: str, pattern: str) -> bool:
+    normalized = path.replace("\\", "/")
+    candidates = [
+        variant
+        for candidate in _expand_quality_pattern(pattern)
+        for variant in (candidate, candidate.replace("**/", ""))
+    ]
+    return any(
+        fnmatch.fnmatchcase(normalized, candidate)
+        or fnmatch.fnmatchcase(normalized, candidate.lstrip("./"))
+        for candidate in candidates
+    )
 
 
 class Runtime:
@@ -225,15 +338,7 @@ class Runtime:
         suffix = digest(raw.encode("utf-8"))[:16]
         return f"{readable[:32]}-{suffix}"
 
-    def workflow_operation_id(self, workflow_run: str, operation: str, arguments: dict[str, Any]) -> str:
-        """Derive one replay key from the engine's persisted active occurrence.
-
-        The helper never scans for a newest workflow or guesses a loop counter.
-        The engine must have persisted current_step_id before invoking this
-        process; an occurrence path, when available, is included as a bound
-        component and its digest preserves the full path even when punctuation
-        is not valid in an operation id.
-        """
+    def _workflow_state(self, workflow_run: str) -> dict[str, Any]:
         workflow_run = safe_id(workflow_run)
         path = self.inside(f".specify/workflows/runs/{workflow_run}/state.json")
         if not path.is_file() or path.is_symlink():
@@ -253,6 +358,20 @@ class Runtime:
             delivery = container.get("delivery_run")
             if delivery is not None and delivery != self.run:
                 raise ProtocolError("Engine workflow checkpoint delivery_run does not match the helper --run.")
+        return engine
+
+    def _workflow_step_output(self, workflow_run: str, step: str) -> dict[str, Any]:
+        engine = self._workflow_state(workflow_run)
+        results = engine.get("step_results")
+        result = results.get(step) if isinstance(results, dict) else None
+        output = result.get("output") if isinstance(result, dict) else None
+        if not isinstance(output, dict) or result.get("status") != "completed" or output.get("exit_code") != 0:
+            raise ProtocolError(f"Workflow step {step} has no completed output for this run; repeat that step before continuing.")
+        return output
+
+    def workflow_operation_id(self, workflow_run: str, operation: str, arguments: dict[str, Any]) -> str:
+        """Derive one replay key from the engine's persisted active occurrence."""
+        engine = self._workflow_state(workflow_run)
         execution = engine.get("execution") if isinstance(engine.get("execution"), dict) else {}
         step = engine.get("current_step_id") or execution.get("current_step_id")
         occurrence = (
@@ -306,6 +425,8 @@ class Runtime:
                 raise ProtocolError(f"Checkpoint is missing {key}; recover it without resetting counters.")
         if "operations" in state and not isinstance(state["operations"], dict):
             raise ProtocolError("Checkpoint operation ledger is malformed; recover it without replaying mutations.")
+        if "telemetry" in state:
+            self._ensure_telemetry(state)
         self._validate_bindings(state["bindings"])
         self._validate_approvals(state["approvals"])
         self._validate_operations(state.get("operations", {}))
@@ -518,10 +639,110 @@ class Runtime:
                     dirty.append(name)
         return dirty
 
+    @contextmanager
+    def _exclusive_lock(self, path: Path, busy: str):
+        lock_path = self.inside(path)
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        # Keep the lock file in place. The operating system releases the lock
+        # on close or process exit, including after an interrupted writer.
+        with lock_path.open("a+b") as stream:
+            stream.seek(0)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                raise ProtocolError(busy) from exc
+            yield
+
     def save(self, state: dict[str, Any]) -> None:
         self.inside(self.path)
-        state["revision"] = state.get("revision", 0) + 1
-        atomic_json(self.path, state)
+        telemetry = self._ensure_telemetry(state)
+        telemetry["updated_at"] = datetime.now(timezone.utc).isoformat()
+        with self._exclusive_lock(self.local / "state.lock", "Another process is updating this Delivery run; inspect status and retry the original action."):
+            revision = state["revision"]
+            persisted = read_json(self.path).get("revision") if self.path.exists() else 0
+            if persisted != revision:
+                raise ProtocolError("Another process changed this Delivery run; inspect status and retry the original action.")
+            atomic_json(self.path, {**state, "revision": revision + 1})
+            state["revision"] = revision + 1
+
+    def _new_telemetry(self, *, created_at: str | None = None) -> dict[str, Any]:
+        timestamp = created_at or datetime.now(timezone.utc).isoformat()
+        return {
+            "schema_version": TELEMETRY_SCHEMA,
+            "created_at": timestamp,
+            "updated_at": timestamp,
+            "stage_runs": {},
+            "human_interventions": {"approvals": 0, "rejections": 0},
+            "repair": {"reserved": 0, "completed": 0, "resolved": 0},
+        }
+
+    def _ensure_telemetry(self, state: dict[str, Any]) -> dict[str, Any]:
+        telemetry = state.get("telemetry")
+        if telemetry is None:
+            telemetry = self._new_telemetry(created_at=None)
+            telemetry["created_at"] = None
+            telemetry["updated_at"] = None
+            state["telemetry"] = telemetry
+            return telemetry
+        if not isinstance(telemetry, dict) or telemetry.get("schema_version") != TELEMETRY_SCHEMA:
+            raise ProtocolError("Checkpoint telemetry is malformed; recover the original run before continuing.")
+        stage_runs = telemetry.get("stage_runs")
+        interventions = telemetry.get("human_interventions")
+        repair = telemetry.get("repair")
+        if (
+            not isinstance(stage_runs, dict)
+            or not isinstance(interventions, dict)
+            or not isinstance(repair, dict)
+            or type(interventions.get("approvals")) is not int
+            or type(interventions.get("rejections")) is not int
+            or any(type(repair.get(key)) is not int for key in ("reserved", "completed", "resolved"))
+        ):
+            raise ProtocolError("Checkpoint telemetry counters are malformed; recover the original run before continuing.")
+        return telemetry
+
+    def _telemetry_begin(self, state: dict[str, Any], stage: str) -> None:
+        telemetry = self._ensure_telemetry(state)
+        entry = telemetry["stage_runs"].setdefault(
+            stage,
+            {
+                "started": 0,
+                "completed": 0,
+                "retries": 0,
+                "last_started_at": None,
+                "last_completed_at": None,
+                "elapsed_seconds": 0.0,
+            },
+        )
+        if type(entry.get("started")) is not int or type(entry.get("completed")) is not int:
+            raise ProtocolError(f"Telemetry for stage {stage} is malformed; recover the original run.")
+        if entry["started"] > 0:
+            entry["retries"] += 1
+        entry["started"] += 1
+        entry["last_started_at"] = datetime.now(timezone.utc).isoformat()
+
+    def _telemetry_complete(self, state: dict[str, Any], stage: str) -> None:
+        telemetry = self._ensure_telemetry(state)
+        entry = telemetry["stage_runs"].get(stage)
+        if not isinstance(entry, dict) or not isinstance(entry.get("last_started_at"), str):
+            return
+        completed_at = datetime.now(timezone.utc)
+        entry["completed"] = int(entry.get("completed", 0)) + 1
+        entry["last_completed_at"] = completed_at.isoformat()
+        try:
+            started_at = datetime.fromisoformat(entry["last_started_at"])
+            elapsed = max(0.0, (completed_at - started_at).total_seconds())
+        except (TypeError, ValueError):
+            elapsed = 0.0
+        entry["elapsed_seconds"] = round(float(entry.get("elapsed_seconds", 0.0)) + elapsed, 6)
 
     def limits(self) -> dict[str, int]:
         path = self.inside(".specify/extensions/delivery/delivery-config.yml")
@@ -557,6 +778,405 @@ class Runtime:
             output[kind] = int(value)
         return output
 
+    def requirement_test_gate(self) -> dict[str, Any]:
+        """Read the project-configured Feature requirement/test gate.
+
+        The parser intentionally accepts only the small block-shaped contract
+        shipped in ``config-template.yml``. A malformed gate must stop the
+        current run instead of silently falling back to the default.
+        """
+
+        defaults = {
+            "mode": DEFAULT_REQUIREMENT_TEST_GATE["mode"],
+            "id_prefixes": tuple(DEFAULT_REQUIREMENT_TEST_GATE["id_prefixes"]),
+            "allow_not_applicable": DEFAULT_REQUIREMENT_TEST_GATE["allow_not_applicable"],
+        }
+        path = self.inside(".specify/extensions/delivery/delivery-config.yml")
+        if path.is_symlink():
+            raise ProtocolError("Delivery configuration must be a regular file before applying requirement_test_gate.")
+        if not path.is_file():
+            return defaults
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            raise ProtocolError(f"Cannot read delivery configuration; fix it before continuing: {exc}") from exc
+
+        starts = [
+            index
+            for index, raw_line in enumerate(lines)
+            if re.match(r"^requirement_test_gate\s*:", raw_line.split("#", 1)[0].rstrip())
+        ]
+        if not starts:
+            return defaults
+        if len(starts) > 1:
+            raise ProtocolError("Duplicate requirement_test_gate; keep one project requirement/test gate block.")
+        start = starts[0]
+        header = lines[start].split("#", 1)[0].rstrip()
+        match = re.match(r"^requirement_test_gate\s*:\s*(.*?)\s*$", header)
+        if not match or match[1]:
+            raise ProtocolError(
+                "requirement_test_gate must use an indented block with mode, id_prefixes, and allow_not_applicable."
+            )
+
+        values: dict[str, str] = {}
+        for raw_line in lines[start + 1:]:
+            line = raw_line.split("#", 1)[0].rstrip()
+            if not line.strip():
+                continue
+            if not line[:1].isspace():
+                break
+            child = re.match(r"^\s{2,}([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*?)\s*$", line)
+            if not child:
+                raise ProtocolError(
+                    "requirement_test_gate fields must use indented scalar or inline-list values."
+                )
+            key, value = child[1], child[2]
+            if key in values:
+                raise ProtocolError(f"Duplicate requirement_test_gate field {key}.")
+            values[key] = value
+
+        unknown = set(values) - {"mode", "id_prefixes", "allow_not_applicable"}
+        if unknown:
+            raise ProtocolError(
+                "requirement_test_gate contains unsupported fields: " + ", ".join(sorted(unknown))
+            )
+
+        mode = values.get("mode", defaults["mode"]).strip("\"'")
+        if mode not in {"required", "off"}:
+            raise ProtocolError("requirement_test_gate.mode must be `required` or `off`.")
+
+        raw_prefixes = values.get("id_prefixes")
+        if raw_prefixes is None:
+            prefixes = list(defaults["id_prefixes"])
+        else:
+            if not (raw_prefixes.startswith("[") and raw_prefixes.endswith("]")):
+                raise ProtocolError(
+                    "requirement_test_gate.id_prefixes must be an inline list."
+                )
+            prefixes = _yaml_list_value(raw_prefixes)
+        if not prefixes or any(
+            not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,15}", prefix.strip("\"'"))
+            for prefix in prefixes
+        ):
+            raise ProtocolError(
+                "requirement_test_gate.id_prefixes must be a nonempty inline list of simple identifiers."
+            )
+        normalized_prefixes = tuple(
+            prefix.strip("\"'").upper() for prefix in prefixes
+        )
+        if len(normalized_prefixes) != len(set(normalized_prefixes)):
+            raise ProtocolError("requirement_test_gate.id_prefixes must not contain duplicates.")
+
+        allow_raw = values.get("allow_not_applicable")
+        if allow_raw is None:
+            allow_not_applicable = defaults["allow_not_applicable"]
+        else:
+            allow_raw = allow_raw.strip("\"'").lower()
+            if allow_raw not in {"true", "false"}:
+                raise ProtocolError(
+                    "requirement_test_gate.allow_not_applicable must be true or false."
+                )
+            allow_not_applicable = allow_raw == "true"
+
+        return {
+            "mode": mode,
+            "id_prefixes": normalized_prefixes,
+            "allow_not_applicable": allow_not_applicable,
+        }
+
+    def _append_local_excludes(self) -> None:
+        """Keep coordinator state local in this worktree."""
+
+        exclude_raw = self.git("rev-parse", "--git-path", "info/exclude").decode().strip()
+        exclude = Path(exclude_raw)
+        if not exclude.is_absolute():
+            exclude = self.root / exclude
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        rules = (f"/.specify/delivery/{self.run}/runtime/", "/.specify/workflows/runs/")
+        previous = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        missing = [rule for rule in rules if rule not in previous.splitlines()]
+        if missing:
+            with exclude.open("a", encoding="utf-8") as stream:
+                stream.write(("\n" if previous and not previous.endswith("\n") else "") + "\n".join(missing) + "\n")
+
+    def _workflow_transfer_dirs(self) -> list[Path]:
+        """Return Workflow run directories whose inputs belong to this Delivery run."""
+
+        root = self.root / ".specify/workflows/runs"
+        if not root.is_dir() or root.is_symlink():
+            return []
+        selected: list[Path] = []
+        for directory in sorted(root.iterdir()):
+            if not directory.is_dir() or directory.is_symlink():
+                continue
+            state_path = directory / "state.json"
+            if not state_path.is_file() or state_path.is_symlink():
+                continue
+            try:
+                workflow = read_json(state_path)
+            except ProtocolError:
+                continue
+            inputs = workflow.get("inputs")
+            if not isinstance(inputs, dict):
+                continue
+            delivery = inputs.get("delivery_run")
+            if isinstance(delivery, dict):
+                delivery = delivery.get("value")
+            if delivery == self.run:
+                selected.append(directory)
+        return selected
+
+    @staticmethod
+    def _directory_tree_equal(source: Path, destination: Path) -> bool:
+        """Compare two regular directory trees without following symlinks."""
+
+        if source.is_symlink() or not source.is_dir() or destination.is_symlink() or not destination.is_dir():
+            return False
+
+        def inventory(base: Path) -> tuple[set[str], dict[str, bytes]]:
+            directories: set[str] = set()
+            files: dict[str, bytes] = {}
+            for path in base.rglob("*"):
+                relative = path.relative_to(base).as_posix()
+                if path.is_symlink():
+                    raise ProtocolError(f"Transfer directory contains a symlink: {path}")
+                if path.is_dir():
+                    directories.add(relative)
+                elif path.is_file():
+                    files[relative] = path.read_bytes()
+                else:
+                    raise ProtocolError(f"Transfer directory contains a non-regular entry: {path}")
+            return directories, files
+
+        source_directories, source_files = inventory(source)
+        destination_directories, destination_files = inventory(destination)
+        return (
+            source_directories == destination_directories
+            and set(source_files) == set(destination_files)
+            and all(source_files[path] == destination_files[path] for path in source_files)
+        )
+
+    @staticmethod
+    def _archive_files(base: Path, prefix: str) -> list[tuple[str, Path]]:
+        if not base.exists():
+            return []
+        if base.is_symlink() or not base.is_dir():
+            raise ProtocolError(f"Transfer source {base} must be a regular directory.")
+        entries: list[tuple[str, Path]] = []
+        for path in sorted(base.rglob("*")):
+            if path.is_symlink():
+                raise ProtocolError(f"Transfer source contains a symlink: {path}")
+            if path.is_file():
+                relative = path.relative_to(base).as_posix()
+                member = archive_member(f"{prefix}/{relative}")
+                entries.append((member, path))
+        return entries
+
+    def export_run(self, file: str) -> dict[str, Any]:
+        """Export a run packet for transfer to another worktree.
+
+        The archive carries only the run workspace, coordinator state, and
+        Workflow engine ledgers bound to this Delivery run. Product files are
+        represented by the exact source snapshot and must already exist at the
+        destination worktree.
+        """
+
+        state = self.load()
+        output = Path(file).expanduser().resolve()
+        if output == self.directory or output.is_relative_to(self.directory):
+            raise ProtocolError("Transfer archive must be outside the canonical run directory.")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        source_snapshot = self.snapshot(state)
+        workflow_dirs = self._workflow_transfer_dirs()
+        entries = self._archive_files(self.directory, "run")
+        for directory in workflow_dirs:
+            entries.extend(self._archive_files(directory, f"workflows/{directory.name}"))
+        if not entries:
+            raise ProtocolError("The Delivery run has no transferable checkpoint files.")
+        manifest = {
+            "schema_version": TRANSFER_SCHEMA,
+            "kind": "delivery-run-transfer",
+            "delivery_run": self.run,
+            "lane": state["lane"],
+            "source_root": str(self.root),
+            "source_head": source_snapshot["head"],
+            "source_branch": self.git("branch", "--show-current").decode().strip(),
+            "source_snapshot": source_snapshot,
+            "workflow_runs": [directory.name for directory in workflow_dirs],
+            "files": [
+                {
+                    "member": member,
+                    "sha256": digest(path.read_bytes()),
+                    "size": path.stat().st_size,
+                }
+                for member, path in entries
+            ],
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        temporary: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=output.parent,
+                prefix=f".{output.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as stream:
+                temporary = Path(stream.name)
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+                for member, path in entries:
+                    archive.write(path, member)
+            os.replace(temporary, output)
+            temporary = None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        return {
+            "delivery_run": self.run,
+            "archive": str(output),
+            "sha256": digest(output.read_bytes()),
+            "source_head": source_snapshot["head"],
+            "workflow_runs": manifest["workflow_runs"],
+            "file_count": len(entries),
+        }
+
+    def _import_archive_entries(self, archive_path: Path, staging: Path) -> dict[str, Any]:
+        try:
+            with zipfile.ZipFile(archive_path) as archive:
+                names = [archive_member(name) for name in archive.namelist() if not name.endswith("/")]
+                if "manifest.json" not in names:
+                    raise ProtocolError("Transfer archive is missing manifest.json.")
+                if len(names) != len(set(names)):
+                    raise ProtocolError("Transfer archive contains duplicate members.")
+                manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+                if not isinstance(manifest, dict):
+                    raise ProtocolError("Transfer manifest must contain an object.")
+                if manifest.get("schema_version") != TRANSFER_SCHEMA or manifest.get("kind") != "delivery-run-transfer":
+                    raise ProtocolError("Unsupported Delivery transfer manifest.")
+                declared = manifest.get("files")
+                if not isinstance(declared, list) or not declared:
+                    raise ProtocolError("Transfer manifest must declare every regular file.")
+                declared_by_member: dict[str, dict[str, Any]] = {}
+                for item in declared:
+                    if not isinstance(item, dict) or not isinstance(item.get("member"), str):
+                        raise ProtocolError("Transfer file declarations are malformed.")
+                    member = archive_member(item["member"])
+                    if member == "manifest.json" or member in declared_by_member:
+                        raise ProtocolError("Transfer file declarations contain a duplicate or reserved member.")
+                    if not HASH.fullmatch(str(item.get("sha256", ""))) or type(item.get("size")) is not int or item["size"] < 0:
+                        raise ProtocolError("Transfer file declaration has an invalid digest or size.")
+                    declared_by_member[member] = item
+                actual = set(names) - {"manifest.json"}
+                if actual != set(declared_by_member):
+                    raise ProtocolError("Transfer archive members do not match the manifest file list.")
+                for member in sorted(actual):
+                    data = archive.read(member)
+                    item = declared_by_member[member]
+                    if len(data) != item["size"] or digest(data) != item["sha256"]:
+                        raise ProtocolError(f"Transfer file digest mismatch: {member}")
+                    destination = staging / member
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(data)
+                return manifest
+        except zipfile.BadZipFile as exc:
+            raise ProtocolError(f"Transfer archive is not a valid ZIP: {exc}") from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProtocolError(f"Transfer manifest is not valid UTF-8 JSON: {exc}") from exc
+
+    def import_run(self, file: str) -> dict[str, Any]:
+        """Import a previously exported run after exact worktree validation."""
+
+        archive_path = Path(file).expanduser().resolve()
+        if not archive_path.is_file() or archive_path.is_symlink():
+            raise ProtocolError("Transfer archive must be an existing regular file.")
+        if self.path.exists() or self.directory.is_symlink() or self.directory.exists():
+            raise ProtocolError("The destination already contains this Delivery run; inspect it instead of overwriting state.")
+        with tempfile.TemporaryDirectory(prefix=f".delivery-import-{self.run}-", dir=self.root.parent) as temporary:
+            staging = Path(temporary)
+            manifest = self._import_archive_entries(archive_path, staging)
+            if manifest.get("delivery_run") != self.run or manifest.get("lane") not in LANES:
+                raise ProtocolError("Transfer run/lane does not match the destination request.")
+            if not isinstance(manifest.get("source_head"), str) or not GIT_OBJECT.fullmatch(manifest["source_head"]):
+                raise ProtocolError("Transfer source_head is malformed.")
+            source_snapshot = manifest.get("source_snapshot")
+            if not isinstance(source_snapshot, dict) or not HASH.fullmatch(source_snapshot.get("fingerprint", "")):
+                raise ProtocolError("Transfer source snapshot is missing or malformed.")
+            current_head = self.git("rev-parse", "HEAD").decode().strip()
+            if current_head != manifest["source_head"]:
+                raise ProtocolError(
+                    "Destination HEAD does not match the exported run. Checkout the exact source commit before importing."
+                )
+            state_path = staging / "run" / "runtime" / "state.json"
+            state = read_json(state_path)
+            if state.get("schema_version") != SCHEMA or state.get("delivery_run") != self.run or state.get("lane") != manifest["lane"]:
+                raise ProtocolError("Transfer checkpoint identity is malformed or does not match the manifest.")
+            state["root"] = str(self.root)
+            state["migration"] = {
+                "source_root": manifest.get("source_root"),
+                "source_head": manifest["source_head"],
+                "source_snapshot_fingerprint": source_snapshot["fingerprint"],
+                "imported_at": datetime.now(timezone.utc).isoformat(),
+                "archive_sha256": digest(archive_path.read_bytes()),
+            }
+            atomic_json(state_path, state)
+            run_staging = staging / "run"
+            run_staging.parent.mkdir(parents=True, exist_ok=True)
+            workflow_promotions: list[tuple[Path, Path]] = []
+            workflow_staging = staging / "workflows"
+            if workflow_staging.is_dir():
+                destination_root = self.root / ".specify/workflows/runs"
+                if destination_root.exists() and destination_root.is_symlink():
+                    raise ProtocolError("Destination Workflow ledger root must not be a symlink.")
+                for directory in sorted(workflow_staging.iterdir()):
+                    if not directory.is_dir() or directory.is_symlink():
+                        raise ProtocolError("Transfer Workflow ledger contains an invalid directory.")
+                    destination = destination_root / directory.name
+                    if destination.exists() or destination.is_symlink():
+                        if not self._directory_tree_equal(directory, destination):
+                            raise ProtocolError(f"Destination Workflow ledger conflicts with {destination}.")
+                    else:
+                        workflow_promotions.append((directory, destination))
+
+            promoted: list[tuple[Path, Path]] = []
+            try:
+                # Promote complete directory trees only. Workflow ledgers move
+                # first so a retry after a process interruption can reuse a
+                # complete ledger before the Run directory is moved.
+                for source, destination in workflow_promotions:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(source, destination)
+                    promoted.append((source, destination))
+                self.directory.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(run_staging, self.directory)
+                promoted.append((run_staging, self.directory))
+                imported_state = self.load()
+                imported_snapshot = self.snapshot(imported_state)
+                if imported_snapshot["fingerprint"] != source_snapshot["fingerprint"]:
+                    differing = sorted(
+                        key for key in set(source_snapshot.get("files", {})) | set(imported_snapshot.get("files", {}))
+                        if source_snapshot.get("files", {}).get(key) != imported_snapshot.get("files", {}).get(key)
+                    )
+                    raise ProtocolError(
+                        "Destination worktree does not reproduce the exported snapshot "
+                        f"(source={source_snapshot['fingerprint']}, target={imported_snapshot['fingerprint']}, "
+                        f"different_paths={', '.join(differing[:20])}). Transfer product files or checkout the exact reviewed state before retrying."
+                    )
+                self._append_local_excludes()
+            except Exception:
+                for source, destination in reversed(promoted):
+                    if destination.exists() or destination.is_symlink():
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        os.replace(destination, source)
+                raise
+        return {
+            "delivery_run": self.run,
+            "lane": manifest["lane"],
+            "source_head": manifest["source_head"],
+            "snapshot_fingerprint": manifest["source_snapshot"]["fingerprint"],
+            "migration": True,
+            "workflow_runs": manifest.get("workflow_runs", []),
+        }
+
     def init(self, lane: str, bug_slug: str | None = None, operation_id: str | None = None) -> dict[str, Any]:
         if lane not in LANES:
             raise ProtocolError("Select feature, bugfix, or lightweight.")
@@ -578,7 +1198,9 @@ class Runtime:
             if operation_id is not None:
                 self.save(state)
             return state
-        if self.directory.exists() and any(self.directory.iterdir()):
+        # An interrupted first state write may leave only the empty lock scaffold.
+        lock_scaffold = {self.local, self.local / "state.lock"}
+        if self.directory.exists() and any(path not in lock_scaffold for path in self.directory.rglob("*")):
             raise ProtocolError("Legacy or interrupted artifacts already exist without this checkpoint. Use status and recover their identity/counters; do not reset them with init.")
         head = self.git("rev-parse", "HEAD").decode().strip()
         if bug_slug is not None:
@@ -588,22 +1210,13 @@ class Runtime:
             "root": str(self.root), "bug_slug": bug_slug, "phase": "intake",
             "started_head": head, "revision": 0, "bindings": {}, "stages": {},
             "pending": {}, "attempts": {}, "approvals": {}, "operations": {},
+            "telemetry": self._new_telemetry(),
             "evidence_observation": None, "handoff_observation": None,
             "checkpoint_history": [],
         }
         self.limits()
         # Only operational bookkeeping is local; planning/evidence policy is untouched.
-        exclude_raw = self.git("rev-parse", "--git-path", "info/exclude").decode().strip()
-        exclude = Path(exclude_raw)
-        if not exclude.is_absolute():
-            exclude = self.root / exclude
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        rules = (f"/.specify/delivery/{self.run}/runtime/", "/.specify/workflows/runs/")
-        previous = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-        missing = [rule for rule in rules if rule not in previous.splitlines()]
-        if missing:
-            with exclude.open("a", encoding="utf-8") as stream:
-                stream.write(("\n" if previous and not previous.endswith("\n") else "") + "\n".join(missing) + "\n")
+        self._append_local_excludes()
         self._operation_store(state, operation_id, "init", request, state)
         self.save(state)
         return state
@@ -847,6 +1460,8 @@ class Runtime:
             ".specify/memory/constitution.md", ".specify/extensions/delivery/delivery-config.yml",
             ".specify/extensions/quality/quality-config.yml",
         ))
+        if (self.root / ADR_REVIEW_POLICY).exists():
+            names.add(ADR_REVIEW_POLICY)
         names.update(
             f".specify/delivery/{self.run}/{name}"
             for name in canonical_names
@@ -985,12 +1600,15 @@ class Runtime:
         if replay is not None:
             return replay
         snapshot = self.snapshot(state)
+        adr_review = self._adr_review_input(snapshot["head"]) if stage == "review" and scope == "outgoing-diff" else None
         if stage in state["pending"]:
             pending = state["pending"][stage]
             if pending.get("scope") != scope or (not resume and pending.get("operation_id") != operation_id):
                 raise ProtocolError(f"Unfinished {stage} input exists. Inspect status and resume the original ticket with the same occurrence key.")
             if not self._resume_allowed(state, stage, pending, snapshot):
                 raise ProtocolError(f"Unfinished {stage} input changed outside its permitted mutation boundary; recover the original ticket instead of replacing it.")
+            if pending.get("adr_review") != adr_review:
+                raise ProtocolError("Unfinished Review ADR scope or target changed; recover the pending ticket before reviewing the new inputs.")
             if operation_id is not None:
                 self._operation_store(state, operation_id, "begin", request, pending)
                 self.save(state)
@@ -1008,6 +1626,8 @@ class Runtime:
         }
         if operation_id is not None:
             pending["operation_id"] = self._operation_id(operation_id)
+        if adr_review is not None:
+            pending["adr_review"] = adr_review
         if stage == "converge":
             tasks_before = self.bound_file(state, "tasks").read_bytes()
             pending["tasks_before_b64"] = base64.b64encode(tasks_before).decode("ascii")
@@ -1016,6 +1636,7 @@ class Runtime:
             checklist = self.inside(state["bindings"]["clarification_checklist"])
             if checklist.is_file():
                 pending["checklist_before_b64"] = base64.b64encode(checklist.read_bytes()).decode("ascii")
+        self._telemetry_begin(state, stage)
         state["pending"][stage] = pending
         atomic_json(self.local / f"input-{stage}.json", pending)
         self._operation_store(state, operation_id, "begin", request, pending)
@@ -1365,7 +1986,7 @@ class Runtime:
         except (ProtocolError, OSError):
             return False
 
-    def current(self, state: dict[str, Any], stage: str, verdict: str | None = None) -> bool:
+    def current(self, state: dict[str, Any], stage: str, verdict: str | None = None, *, scope: str | None = None) -> bool:
         # A fresh owner ticket is an unfinished occurrence. An older pass may
         # remain in state for recovery/audit, but it cannot satisfy a gate while
         # that ticket is still pending.
@@ -1374,8 +1995,12 @@ class Runtime:
         result = state.get("stages", {}).get(stage)
         if not isinstance(result, dict) or (verdict and result.get("verdict") != verdict):
             return False
+        if scope is not None and result.get("scope") != scope:
+            return False
         try:
             self._validate_result_shape(state, stage, result, stored=True, dynamic=stage in {"review", "converge"})
+            if stage == "quality" and result["verdict"] == "pass":
+                self.validate_quality_tests(result["data"])
             current_snapshot = self.snapshot(state)
             if result.get("output_fingerprint") != current_snapshot["fingerprint"]:
                 if not (stage == "analyze" and result.get("verdict") == "pass" and self._analyze_current_via_checkpoint(state, result, current_snapshot)):
@@ -1570,6 +2195,375 @@ class Runtime:
             return approval.get("choice") == "approve" and approval.get("inputs", {}).get(item) == digest(path.read_bytes())
         return False
 
+    def _quality_requirements(self, state: dict[str, Any]) -> dict[str, Any]:
+        config = self.root / ".specify/extensions/quality/quality-config.yml"
+        if not config.is_file() or config.is_symlink():
+            return {"paths": [], "commands": [], "test_commands": []}
+        try:
+            lines = config.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            raise ProtocolError(f"Cannot read Quality configuration: {exc}") from exc
+        starts = [
+            index
+            for index, line in enumerate(lines)
+            if re.match(r"^\s*-\s+id\s*:", line.split("#", 1)[0])
+        ]
+        profiles: list[dict[str, Any]] = []
+        for offset, start in enumerate(starts):
+            end = starts[offset + 1] if offset + 1 < len(starts) else len(lines)
+            block = lines[start:end]
+            profile: dict[str, Any] = {"matches": [], "commands": {}}
+            for index, raw_line in enumerate(block):
+                line = raw_line.split("#", 1)[0].rstrip()
+                identifier = re.match(r"^\s*-\s+id\s*:\s*(.*?)\s*$", line)
+                if identifier:
+                    profile["id"] = identifier[1].strip("\"'")
+                    continue
+                matches = re.match(r"^\s*match\s*:\s*(.*?)\s*$", line)
+                if matches:
+                    profile["matches"] = _yaml_list_value(matches[1])
+                    if not matches[1].strip():
+                        for child in block[index + 1:]:
+                            child_line = child.split("#", 1)[0].rstrip()
+                            item = re.match(r"^\s*-\s+(.*?)\s*$", child_line)
+                            if not item:
+                                if child_line.strip() and len(child_line) - len(child_line.lstrip()) <= 4:
+                                    break
+                                continue
+                            profile["matches"].append(item[1].strip("\"'"))
+                    continue
+                command = re.match(r"^\s{4,}([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$", line)
+                if command and any(
+                    line_before.split("#", 1)[0].strip() == "commands:"
+                    for line_before in block[:index]
+                ):
+                    profile["commands"][command[1]] = command[2].strip("\"'")
+            if profile.get("id") and profile["matches"]:
+                profiles.append(profile)
+        baseline = state.get("started_head")
+        changed: set[str] = set()
+        if isinstance(baseline, str) and GIT_OBJECT.fullmatch(baseline):
+            changed.update(
+                os.fsdecode(item).replace("\\", "/")
+                for item in self.git("diff", "--name-only", "-z", baseline, "--").split(b"\0")
+                if item
+            )
+        changed.update(self.execution_dirty_paths())
+        excluded: set[str] = set()
+        excluded_index = next(
+            (
+                index for index, line in enumerate(lines)
+                if re.match(r"^\s*excluded_paths\s*:", line.split("#", 1)[0])
+            ),
+            None,
+        )
+        if excluded_index is not None:
+            excluded_line = lines[excluded_index].split("#", 1)[0]
+            excluded.update(_yaml_list_value(excluded_line.split(":", 1)[1]))
+            if not excluded_line.split(":", 1)[1].strip():
+                for child in lines[excluded_index + 1:]:
+                    child_line = child.split("#", 1)[0].rstrip()
+                    item = re.match(r"^\s*-\s+(.*?)\s*$", child_line)
+                    if not item:
+                        if child_line.strip() and len(child_line) - len(child_line.lstrip()) == 0:
+                            break
+                        continue
+                    excluded.add(item[1].strip("\"'"))
+        changed = {
+            path for path in changed
+            if not any(_quality_pattern_matches(path, pattern) for pattern in excluded)
+        }
+        matched = [
+            profile for profile in profiles
+            if any(_quality_pattern_matches(path, pattern) for path in changed for pattern in profile["matches"])
+        ]
+        commands: list[str] = []
+        test_commands: list[str] = []
+        for profile in matched:
+            for name, command in profile["commands"].items():
+                if not command:
+                    continue
+                commands.append(command)
+                if name == "test":
+                    test_commands.append(command)
+        return {
+            "paths": sorted(changed),
+            "commands": sorted(set(commands)),
+            "test_commands": sorted(set(test_commands)),
+        }
+
+    @staticmethod
+    def _quality_command_matches(expected: str, actual: str) -> bool:
+        pattern = re.escape(expected)
+        pattern = pattern.replace(re.escape("{changed_files}"), r".+")
+        pattern = pattern.replace(re.escape("{affected_tests}"), r".+")
+        return re.fullmatch(pattern, actual.strip()) is not None
+
+    def validate_quality_tests(self, data: dict[str, Any]) -> None:
+        required = data.get("tests_required", False)
+        if type(required) is not bool:
+            raise ProtocolError("Quality tests_required must be a boolean.")
+        observed = False
+        for check in data["checks"]:
+            evidence_count = executed_test_count(self.reference(check["evidence"]))
+            count = executed_test_count(self.reference(check["test_report"])) if "test_report" in check else evidence_count
+            if check.get("kind") != "test" and "test_report" not in check and count is None:
+                continue
+            if evidence_count is not None and evidence_count <= 0:
+                count = evidence_count
+            if count is None or count <= 0:
+                observed_count = count if count is not None else "no verifiable test count"
+                raise ProtocolError(f"Quality test {check['command']!r} needs evidence of executed tests; observed {observed_count}.")
+            observed = True
+        if required and not observed:
+            raise ProtocolError("Quality requires tests but has no evidence of a test check that executed cases.")
+
+    def _adr_review_rules(self, raw: bytes) -> dict[str, list[str]]:
+        try:
+            rules = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeError) as exc:
+            raise ProtocolError(f"Cannot read {ADR_REVIEW_POLICY}: {exc}") from exc
+
+        def valid_path(value: Any) -> bool:
+            return isinstance(value, str) and not re.search(r'[\\:*?"<>|\x00-\x1f]', value) and all(
+                part not in {"", ".", ".."} for part in value.removesuffix("/").split("/")
+            )
+
+        if not isinstance(rules, dict) or not rules:
+            raise ProtocolError(f"{ADR_REVIEW_POLICY} needs a nonempty ADR-to-path mapping.")
+        for adr, paths in rules.items():
+            if not valid_path(adr) or not adr.endswith(".md") or not isinstance(paths, list) or not paths or not all(valid_path(path) for path in paths):
+                raise ProtocolError(f"{ADR_REVIEW_POLICY} needs Markdown ADR paths mapped to literal file paths or slash-terminated directories.")
+        return rules
+
+    def _adr_review_input(self, head: str) -> dict[str, Any] | None:
+        refs = dict(
+            line.split() for line in self.git(
+                "for-each-ref", "--format=%(refname) %(objectname)",
+                "refs/remotes/origin/HEAD", "refs/remotes/origin/main",
+            ).decode().splitlines()
+        )
+        target = refs.get("refs/remotes/origin/HEAD") or refs.get("refs/remotes/origin/main")
+        policy = self.inside(ADR_REVIEW_POLICY)
+        if not policy.exists():
+            if (
+                any(self.git("ls-tree", revision, "--", ADR_REVIEW_POLICY) for revision in {head, target} if revision)
+                or self.git("ls-files", "--", ADR_REVIEW_POLICY)
+            ):
+                raise ProtocolError(f"Restore {ADR_REVIEW_POLICY}; final Review cannot discard the project ADR policy.")
+            return None
+        if not policy.is_file() or not target:
+            raise ProtocolError(f"{ADR_REVIEW_POLICY} needs a regular file and the Git target origin/HEAD or origin/main.")
+        rules = self._adr_review_rules(policy.read_bytes())
+        base = self.git("merge-base", target, head).decode().strip()
+        changed: set[str] = set()
+        common = ("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none")
+        for arguments in (
+            (*common, base, head, "--"),
+            (*common, "--cached", head, "--"),
+            (*common, "--"),
+            ("ls-files", "--others", "--exclude-standard", "-z"),
+        ):
+            changed.update(os.fsdecode(path) for path in self.git(*arguments).split(b"\0") if path)
+        impacted: set[str] = set()
+        for revision in dict.fromkeys((target, base, head)):
+            if self.git("ls-tree", revision, "--", ADR_REVIEW_POLICY):
+                previous = self._adr_review_rules(self.git("show", f"{revision}:{ADR_REVIEW_POLICY}"))
+                for adr, paths in previous.items():
+                    rules.setdefault(adr, []).extend(paths)
+        for adr, paths in rules.items():
+            if changed.intersection({ADR_REVIEW_POLICY, adr}) or any(
+                path in changed if not path.endswith("/") else any(name.startswith(path) for name in changed)
+                for path in paths
+            ):
+                impacted.add(adr)
+        return {"target": target, "base": base, "paths": sorted(impacted)}
+
+    def _validate_adr_review(
+        self, result: dict[str, Any], pending: dict[str, Any], *, dynamic: bool, stored: bool,
+    ) -> None:
+        data = result["data"]
+        receipt = data.get("adr_review")
+        expected = None
+        if dynamic and result["scope"] == "outgoing-diff":
+            expected = self._adr_review_input(pending["snapshot"]["head"])
+            if not stored and pending.get("adr_review") != expected:
+                raise ProtocolError("ADR Review target or impacted paths changed; review the new inputs.")
+        if receipt is None and (not dynamic or expected is None):
+            return
+        if (
+            result["scope"] != "outgoing-diff"
+            or not isinstance(receipt, dict)
+            or set(receipt) != {"ticket", "input_fingerprint", "target", "base", "checks"}
+            or any(receipt[key] != result[key] for key in ("ticket", "input_fingerprint"))
+            or any(not isinstance(receipt[key], str) or not GIT_OBJECT.fullmatch(receipt[key]) for key in ("target", "base"))
+            or not isinstance(receipt["checks"], list)
+        ):
+            raise ProtocolError("Final Review needs a fresh ADR verification receipt bound to its own ticket and input.")
+        checked: set[str] = set()
+        for check in receipt["checks"]:
+            if (
+                not isinstance(check, dict) or set(check) != {"adr", "verdict", "evidence"}
+                or not isinstance(check["adr"], str) or not check["adr"] or check["adr"] in checked
+                or check["verdict"] not in ("pass", "blocked", "incomplete")
+                or not isinstance(check["evidence"], str) or not check["evidence"].strip()
+            ):
+                raise ProtocolError("ADR Review needs one verdict and concrete evidence per impacted ADR.")
+            checked.add(check["adr"])
+            if result["verdict"] == "pass" and check["verdict"] != "pass":
+                raise ProtocolError(f"ADR {check['adr']} did not pass; final Review cannot pass.")
+        if dynamic and (
+            expected is None or any(receipt[key] != expected[key] for key in ("target", "base"))
+            or checked != set(expected["paths"])
+        ):
+            raise ProtocolError("ADR Review receipt must cover exactly the current target, base and impacted ADRs.")
+        if dynamic and result["verdict"] == "pass" and any(
+            not self.inside(adr).is_file() or pending["snapshot"]["worktree"].get(adr, {}).get("kind") != "file"
+            for adr in checked
+        ):
+            raise ProtocolError("A missing or untracked-ignored ADR cannot pass final Review.")
+        if any(check["verdict"] == "blocked" for check in receipt["checks"]) and (
+            result["verdict"] != "blocked" or data["dimensions"]["architecture"] != "blocked"
+            or not any(finding["status"] == "open" and finding["blocking"] for finding in data["findings"])
+        ):
+            raise ProtocolError("Confirmed ADR drift requires an open blocker and a blocked architecture Review.")
+
+    def _feature_acceptance_ids(self, state: dict[str, Any]) -> set[str]:
+        if state.get("lane") != "feature":
+            return set()
+        gate = self.requirement_test_gate()
+        if gate["mode"] != "required":
+            return set()
+        spec_value = state.get("bindings", {}).get("spec")
+        if not isinstance(spec_value, str):
+            return set()
+        path = self.inside(spec_value)
+        if not path.is_file() or path.is_symlink():
+            return set()
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return set()
+        prefixes = sorted(gate["id_prefixes"], key=len, reverse=True)
+        pattern = re.compile(
+            r"\b(?:" + "|".join(re.escape(prefix) for prefix in prefixes) + r")[-_]?\d+\b",
+            re.IGNORECASE,
+        )
+        return {match.upper().replace("_", "-") for match in pattern.findall(text)}
+
+    def _validate_acceptance_traceability(
+        self,
+        state: dict[str, Any],
+        data: dict[str, Any],
+        *,
+        verdict: str,
+        dynamic: bool,
+    ) -> None:
+        gate = self.requirement_test_gate()
+        rows = data.get("acceptance_traceability")
+        criteria = self._feature_acceptance_ids(state)
+        if rows is None:
+            if dynamic and verdict == "pass" and criteria:
+                raise ProtocolError(
+                    "Feature Review pass needs one acceptance_traceability row for every identified criterion: "
+                    + ", ".join(sorted(criteria))
+                )
+            return
+        if state.get("lane") != "feature":
+            raise ProtocolError("acceptance_traceability is valid only for Feature Review.")
+        if not isinstance(rows, list) or not rows:
+            if criteria:
+                raise ProtocolError("Feature acceptance_traceability must be a nonempty row list.")
+            return
+        required = {
+            "id", "source", "criterion", "implementation", "test_decision",
+            "existing_test", "new_regression_reason", "test_case", "command",
+            "result", "relevance", "snapshot", "status", "evidence", "note",
+        }
+        decisions = {"reuse", "extend", "new-regression", "not-applicable"}
+        results = {"pass", "fail", "skipped", "not-run", "not-applicable"}
+        relevances = {"direct", "indirect", "unrelated", "unknown"}
+        snapshots = {"current", "stale", "unavailable"}
+        statuses = {"verified", "skipped", "unrelated-pass", "stale-snapshot", "failed", "not-run", "not-applicable"}
+        identifiers: set[str] = set()
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != required:
+                raise ProtocolError(
+                    "Every acceptance_traceability row must contain the exact criterion, implementation, test, result, status, evidence, and note fields."
+                )
+            identifier = row["id"]
+            if not isinstance(identifier, str) or not identifier.strip() or any(character.isspace() for character in identifier):
+                raise ProtocolError("Acceptance traceability IDs must be unique nonempty tokens.")
+            identifier = identifier.strip().upper().replace("_", "-")
+            if identifier in identifiers:
+                raise ProtocolError(f"Acceptance traceability contains duplicate ID {identifier}.")
+            identifiers.add(identifier)
+            for field in ("source", "criterion", "existing_test", "new_regression_reason", "test_case", "command", "note"):
+                if not isinstance(row[field], str) or not row[field].strip():
+                    raise ProtocolError(f"Acceptance traceability field {field} must be a nonempty string.")
+            implementation = row["implementation"]
+            if not isinstance(implementation, list) or not implementation or any(
+                not isinstance(item, str) or not item.strip() for item in implementation
+            ):
+                raise ProtocolError("Acceptance traceability implementation must be a nonempty path/symbol list.")
+            if row["test_decision"] not in decisions:
+                raise ProtocolError("Acceptance traceability test_decision is unknown.")
+            if row["result"] not in results or row["relevance"] not in relevances or row["snapshot"] not in snapshots or row["status"] not in statuses:
+                raise ProtocolError("Acceptance traceability result, relevance, snapshot, or status is unknown.")
+            evidence = row["evidence"]
+            if not isinstance(evidence, list):
+                raise ProtocolError("Acceptance traceability evidence must be a list of exact references.")
+            for reference in evidence:
+                self.reference(reference)
+            decision = row["test_decision"]
+            if decision == "reuse" and row["existing_test"].strip().lower() in {"", "none", "n/a"}:
+                raise ProtocolError(f"Acceptance row {identifier} marked reuse without an existing test.")
+            if decision == "new-regression" and row["existing_test"].strip().lower() not in {"none", "n/a"}:
+                raise ProtocolError(f"Acceptance row {identifier} marked new-regression but retains an existing test.")
+            if decision in {"new-regression", "extend", "not-applicable"} and row["new_regression_reason"].strip().lower() in {"", "none", "n/a"}:
+                raise ProtocolError(f"Acceptance row {identifier} needs its concrete test decision reason.")
+            if (
+                gate["mode"] == "required"
+                and not gate["allow_not_applicable"]
+                and (decision == "not-applicable" or row["status"] == "not-applicable")
+            ):
+                raise ProtocolError(
+                    f"Requirement/test gate requires a concrete test for acceptance row {identifier}."
+                )
+            if row["status"] == "verified":
+                if row["result"] != "pass" or row["relevance"] not in {"direct", "indirect"} or row["snapshot"] != "current" or not evidence:
+                    raise ProtocolError(f"Acceptance row {identifier} cannot be verified without relevant current passing evidence.")
+            elif row["status"] == "skipped" and row["result"] != "skipped":
+                raise ProtocolError(f"Acceptance row {identifier} skipped status conflicts with its result.")
+            elif row["status"] == "unrelated-pass" and (row["result"] != "pass" or row["relevance"] != "unrelated"):
+                raise ProtocolError(f"Acceptance row {identifier} unrelated-pass status conflicts with its result/relevance.")
+            elif row["status"] == "stale-snapshot" and row["snapshot"] != "stale":
+                raise ProtocolError(f"Acceptance row {identifier} stale-snapshot status needs snapshot: stale.")
+            elif row["status"] == "failed" and row["result"] != "fail":
+                raise ProtocolError(f"Acceptance row {identifier} failed status conflicts with its result.")
+            elif row["status"] == "not-run" and row["result"] != "not-run":
+                raise ProtocolError(f"Acceptance row {identifier} not-run status conflicts with its result.")
+            elif row["status"] == "not-applicable" and row["result"] != "not-applicable":
+                raise ProtocolError(f"Acceptance row {identifier} not-applicable status conflicts with its result.")
+        if criteria and identifiers != criteria:
+            missing = sorted(criteria - identifiers)
+            extra = sorted(identifiers - criteria)
+            parts = []
+            if missing:
+                parts.append("missing " + ", ".join(missing))
+            if extra:
+                parts.append("unexpected " + ", ".join(extra))
+            raise ProtocolError("Acceptance traceability IDs do not match the approved Feature criteria: " + "; ".join(parts))
+        if dynamic and verdict == "pass":
+            allowed = {"verified"}
+            if gate["mode"] != "required" or gate["allow_not_applicable"]:
+                allowed.add("not-applicable")
+            gaps = [row["id"] for row in rows if row["status"] not in allowed]
+            if gaps:
+                raise ProtocolError(
+                    "Feature Review cannot pass with unverified acceptance criteria: " + ", ".join(gaps)
+                )
+
     def validate_data(
         self,
         state: dict[str, Any],
@@ -1598,12 +2592,48 @@ class Runtime:
                 self.reference(check.get("evidence"))
                 if verdict == "pass" and check["exit_code"] != 0:
                     raise ProtocolError("A failing mechanical check cannot produce Quality pass.")
+            if verdict == "pass" and not structural_only:
+                requirements = self._quality_requirements(state)
+                expected_commands = requirements["commands"]
+                if expected_commands:
+                    declared = data.get("required_checks")
+                    if declared != expected_commands:
+                        raise ProtocolError(
+                            "Quality required_checks must match every applicable configured command: "
+                            + ", ".join(expected_commands)
+                        )
+                    actual_commands = [
+                        check["command"]
+                        for check in checks
+                        if isinstance(check, dict) and isinstance(check.get("command"), str)
+                    ]
+                    missing = [
+                        expected for expected in expected_commands
+                        if not any(self._quality_command_matches(expected, actual) for actual in actual_commands)
+                    ]
+                    if missing:
+                        raise ProtocolError(
+                            "Quality is missing configured checks: " + ", ".join(missing)
+                        )
+                    tests_required = bool(requirements["test_commands"])
+                    if data.get("tests_required") is not tests_required:
+                        raise ProtocolError(
+                            "Quality tests_required must match the applicable profile test commands."
+                        )
+            if verdict == "pass" and not structural_only:
+                self.validate_quality_tests(data)
         if stage in {"standards", "analyze", "review"}:
             if data.get("coverage") not in {"complete", "incomplete"}:
                 raise ProtocolError("Record complete/incomplete coverage explicitly.")
             if verdict == "pass" and data["coverage"] != "complete":
                 raise ProtocolError("Incomplete coverage cannot pass.")
         if stage == "review":
+            self._validate_acceptance_traceability(
+                state,
+                data,
+                verdict=verdict,
+                dynamic=dynamic,
+            )
             dimensions = data.get("dimensions")
             if not isinstance(dimensions, dict) or set(dimensions) != DIMENSIONS:
                 raise ProtocolError("Review must account for all six dimensions.")
@@ -1644,6 +2674,7 @@ class Runtime:
                 raise ProtocolError("Record actual review independence.")
             if independence == "accepted-self-review":
                 self.reference(data.get("acceptance"))
+            self._validate_adr_review(result, pending, dynamic=dynamic, stored="input_snapshot" in result)
             if verdict == "pass":
                 if independence == "self-review" or any(value != "pass" for value in dimensions.values()):
                     raise ProtocolError("Review cannot pass with an unaccepted self-review or failing dimension.")
@@ -1891,6 +2922,7 @@ class Runtime:
             # findings before the next outgoing-diff reviewer reconciles them.
             state["outgoing_review"] = stored
         del state["pending"][stage]
+        self._telemetry_complete(state, stage)
         state["phase"] = "verification" if stage in {"quality", "standards", "review"} else "planning"
         self._operation_store(state, operation_id, "record", request, stored)
         self.save(state)
@@ -1908,9 +2940,11 @@ class Runtime:
         state = self.load()
         request = self._operation_request("reserve", {"kind": kind, "scope": scope, "resume": resume})
         replay = self._operation_replay(state, operation_id, "reserve", request)
-        if replay is not None:
-            return replay
         budget = self.budget(state, kind, scope)
+        if replay is not None:
+            if budget["pending"] != replay.get("attempt"):
+                raise ProtocolError("The original reservation is no longer pending; inspect status instead of dispatching another repair.")
+            return replay
         cap = self.limits()[kind]
         if resume is not None:
             if budget["pending"] != resume:
@@ -1933,6 +2967,7 @@ class Runtime:
         budget["pending"] = budget["used"]
         if operation_id is not None:
             budget["operation_id"] = self._operation_id(operation_id)
+        self._ensure_telemetry(state)["repair"]["reserved"] += 1
         result = {"attempt": budget["pending"], "cap": cap, "resumed": False}
         self._operation_store(state, operation_id, "reserve", request, result)
         self.save(state)
@@ -1949,15 +2984,86 @@ class Runtime:
             raise ProtocolError("Completion must match the reserved attempt; do not clear another pending pass.")
         budget["pending"] = None
         budget.pop("operation_id", None)
+        if kind == "review":
+            repair = self._ensure_telemetry(state)["repair"]
+            repair["completed"] += 1
+            review = state.get("stages", {}).get("review")
+            if isinstance(review, dict) and review.get("verdict") == "pass":
+                repair["resolved"] += 1
         result = dict(budget)
         self._operation_store(state, operation_id, "complete", request, result)
         self.save(state)
         return result
 
+    def dispatch_review_fix(self, workflow_run: str, attempt: int, slots: int) -> dict[str, Any]:
+        if not workflow_run or type(attempt) is not int or type(slots) is not int or not 1 <= attempt <= slots <= 3:
+            raise ProtocolError("Review dispatch needs its Workflow run and reserved attempt number.")
+        with self._exclusive_lock(self.local / "review-dispatch.lock", "This Delivery run already has a repair dispatch in progress; wait for the original attempt."):
+            state = self.load()
+            if self.budget(state, "review", "outgoing-diff")["pending"] != attempt:
+                raise ProtocolError("Review dispatch must use the pending outgoing-diff attempt.")
+            engine = self._workflow_state(workflow_run)
+            inputs = engine["inputs"]
+            lane = state["lane"]
+            request = inputs.get({"feature": "spec", "bugfix": "report", "lightweight": "change"}[lane])
+            integration = inputs.get("integration")
+            if not isinstance(request, str) or not isinstance(integration, str):
+                raise ProtocolError("Review dispatch needs the original request and integration from the Workflow checkpoint.")
+            attempt_dir = self.inside(self.local / f"review-dispatch-{attempt}")
+            outcome_path = self.inside(attempt_dir / "outcome.json")
+            definition_path = self.inside(attempt_dir / "workflow.yml")
+            workflow_id = f"sd-review-fix-{digest(encoded([self.run, attempt]))[:20]}"
+            recovery = definition_path.is_file()
+            if outcome_path.is_file():
+                try:
+                    outcome = read_json(outcome_path)
+                except ProtocolError:
+                    outcome = {}
+                if outcome.get("workflow_id") == workflow_id and outcome.get("status") == "completed":
+                    return {"attempt": attempt, "dispatch": "completed", "reused": True}
+
+            run_dir = self.relative(self.directory)
+            arguments = [f"delivery_run={self.run}", f"lane={lane}", "scope=outgoing-diff", f"repair_slots={slots}", f"attempt={attempt}"]
+            if lane == "feature":
+                approvals = state["approvals"]
+                if any(approvals.get(name, {}).get("choice") != "approve" for name in ("design", "execution")):
+                    raise ProtocolError("Feature repair needs this run's recorded design and execution approvals.")
+                arguments.extend((
+                    "design_approval=approve", "checkpoint_stage=outgoing-repair",
+                    f"exploration={run_dir}/exploration.md", f"slices={run_dir}/slices.md",
+                    "slice_approval=approve", f"with_docs_sync={json.dumps(inputs.get('with_docs_sync', True))}",
+                ))
+            if recovery:
+                arguments.append("resume_attempt=true")
+            arguments.append(request)
+            # Use the normal Spec Kit integration dispatch while holding the
+            # lock. A completed JSON outcome survives loss of the parent step.
+            atomic_json(definition_path, {
+                "schema_version": "1.0",
+                "workflow": {"id": workflow_id, "name": "SD Review Fix", "version": "1.0.0", "description": "Execute the pending review repair."},
+                "inputs": {"repair_args": {"type": "string", "required": True}},
+                "steps": [{
+                    "id": "repair", "command": "speckit.delivery.review-fix", "integration": integration,
+                    "capture": True, "timeout": 1500,
+                    "input": {"args": "{{ inputs.repair_args }}"},
+                }],
+            })
+            with outcome_path.open("wb") as stdout:
+                dispatched = subprocess.run(
+                    ["specify", "workflow", "run", str(definition_path), "--json", "--input", f"repair_args={' '.join(arguments)}"],
+                    cwd=self.root, stdin=subprocess.DEVNULL, stdout=stdout,
+                )
+            if dispatched.returncode != 0:
+                raise ProtocolError(f"Review repair was interrupted or failed; resume the same Workflow at attempt {attempt}.")
+            outcome = read_json(outcome_path)
+            if (outcome.get("workflow_id"), outcome.get("status")) != (workflow_id, "completed"):
+                raise ProtocolError(f"Repair dispatch did not complete; recover attempt {attempt}.")
+            return {"attempt": attempt, "dispatch": "completed", "reused": False}
+
     def needs(self, kind: str) -> bool:
         state = self.load()
         if kind in {"review", "quality", "standards"}:
-            return not self.current(state, kind, "pass")
+            return not self.current(state, kind, "pass", scope="outgoing-diff" if kind == "review" else None)
         if kind == "accepted-simplification":
             return bool(self.accepted_candidates(state))
         if kind == "simplification-verification":
@@ -1991,20 +3097,52 @@ class Runtime:
             return any(mark == " " for mark, _ in TASK.findall(self.bound_file(state, "tasks").read_text(encoding="utf-8")))
         raise ProtocolError("Unknown conditional dispatch kind.")
 
-    def _observe_evidence(self, state: dict[str, Any]) -> dict[str, str]:
+    def _validate_handoff_evidence(self, header: dict[str, str], state: dict[str, Any]) -> None:
+        required = (
+            "reviewed_head",
+            "original_pr_head",
+            "content_fingerprint",
+            "requirements_fingerprint",
+            "repository_checks",
+        )
+        missing = [name for name in required if not header.get(name, "").strip()]
+        if missing:
+            raise ProtocolError(
+                "Evidence is missing handoff metadata: " + ", ".join(missing)
+                + ". Re-run Evidence with the complete current validation snapshot."
+            )
+        reviewed_head = header["reviewed_head"].strip()
+        if not GIT_OBJECT.fullmatch(reviewed_head):
+            raise ProtocolError("Evidence reviewed_head must be a full Git commit ID.")
+        original_pr_head = header["original_pr_head"].strip().lower()
+        if original_pr_head not in {"pending", "not-yet-published"} and not GIT_OBJECT.fullmatch(original_pr_head):
+            raise ProtocolError("Evidence original_pr_head must be pending, not-yet-published, or a full Git commit ID.")
+        for name in ("content_fingerprint", "requirements_fingerprint"):
+            if len(header[name].strip()) < 8:
+                raise ProtocolError(f"Evidence {name} must contain a nonempty deterministic identity.")
+
+    def _observe_evidence(self, state: dict[str, Any], *, strict: bool = False) -> dict[str, str]:
         path = self.directory / "evidence.md"
         if not path.is_file() or path.is_symlink():
             raise ProtocolError("Canonical same-run evidence is missing; run Evidence before handoff.")
         header = fields(path)
         if header.get("delivery_run") != self.run or header.get("lane") != state["lane"]:
             raise ProtocolError("Canonical same-run evidence is missing or has another identity; run Evidence before handoff.")
+        if strict:
+            self._validate_handoff_evidence(header, state)
         snapshot = self.snapshot(state)
         return {
             "kind": "evidence", "path": self.relative(path), "sha256": digest(path.read_bytes()),
             "head": snapshot["head"], "input_fingerprint": snapshot["fingerprint"],
         }
 
-    def _evidence_current(self, state: dict[str, Any], *, check_worktree: bool = True) -> tuple[bool, str | None]:
+    def _evidence_current(
+        self,
+        state: dict[str, Any],
+        *,
+        check_worktree: bool = True,
+        require_handoff_fields: bool = False,
+    ) -> tuple[bool, str | None]:
         observation = state.get("evidence_observation")
         if not isinstance(observation, dict):
             return False, "Evidence has not been observed and persisted by the runtime."
@@ -2018,6 +3156,11 @@ class Runtime:
         header = fields(path)
         if header.get("delivery_run") != self.run or header.get("lane") != state["lane"]:
             return False, "Canonical Evidence identity no longer matches this run/lane."
+        if require_handoff_fields:
+            try:
+                self._validate_handoff_evidence(header, state)
+            except ProtocolError as exc:
+                return False, str(exc)
         if check_worktree:
             snapshot = self.snapshot(state)
             if snapshot["head"] != observation["head"] or snapshot["fingerprint"] != observation["input_fingerprint"]:
@@ -2139,7 +3282,7 @@ class Runtime:
 
     def _handoff_blockers(self, state: dict[str, Any]) -> list[str]:
         blockers: list[str] = []
-        evidence_ok, evidence_reason = self._evidence_current(state)
+        evidence_ok, evidence_reason = self._evidence_current(state, require_handoff_fields=True)
         if not evidence_ok and evidence_reason:
             blockers.append(evidence_reason)
         observation = state.get("handoff_observation")
@@ -2158,8 +3301,8 @@ class Runtime:
                         blockers.append("Project inputs changed after native Handoff; rerun review, Evidence, and Handoff.")
             except (ProtocolError, OSError) as exc:
                 blockers.append(str(exc))
-        if not self.current(state, "review", "pass"):
-            blockers.append("Current passing Review is required before handoff.")
+        if not self.current(state, "review", "pass", scope="outgoing-diff"):
+            blockers.append("Current passing outgoing Review is required before handoff.")
         return blockers
 
     def _terminal_header(self, state: dict[str, Any], header: dict[str, str]) -> tuple[str | None, list[str]]:
@@ -2188,14 +3331,49 @@ class Runtime:
                 blockers.append("Terminal Evidence outcome does not match its status.")
         return status, blockers
 
-    def require(self, kind: str) -> dict[str, Any]:
+    def require(
+        self,
+        kind: str,
+        workflow_run: str | None = None,
+        review_stage: str | None = None,
+        workflow_step: str | None = None,
+    ) -> dict[str, Any]:
         state = self.load()
-        if kind in {"review", "quality", "standards", "analyze", "convergence", "simplify-verify"}:
+        if kind == "doctor":
+            if not workflow_run:
+                raise ProtocolError("Doctor requires the actual --workflow-run and its captured result.")
+            output = self._workflow_step_output(workflow_run, "delivery-doctor")
+            report = output.get("stdout")
+            partial = any(output.get(field) for field in ("stdout_truncated", "stderr_truncated", "timed_out", "interrupted"))
+            if output.get("command") != "speckit.delivery.doctor" or not isinstance(report, str) or partial:
+                raise ProtocolError("Doctor needs complete captured output from speckit.delivery.doctor for this run.")
+            verdicts = re.findall(r"^SD_DOCTOR_VERDICT:[ \t]*([^\r\n]*)", report, re.MULTILINE)
+            if [value.strip() for value in verdicts] != ["pass"]:
+                raise ProtocolError("Doctor did not return exactly one SD_DOCTOR_VERDICT: pass. Resolve its blockers and run Doctor again.\n" + report)
+        elif kind == "stage-review":
+            if not workflow_run or not review_stage or not workflow_step:
+                raise ProtocolError("Stage Review requires the exact workflow run, stage, and captured review step.")
+            if review_stage not in {"specify", "clarify", "plan", "tasks", "analyze", "converge"}:
+                raise ProtocolError("Unknown Spec Kit stage review.")
+            output = self._workflow_step_output(workflow_run, workflow_step)
+            report = output.get("stdout")
+            partial = any(output.get(field) for field in ("stdout_truncated", "stderr_truncated", "timed_out", "interrupted"))
+            if output.get("command") != "speckit.delivery.route" or not isinstance(report, str) or partial:
+                raise ProtocolError("Stage Review needs complete captured output from speckit.delivery.route.")
+            verdicts = re.findall(r"^STAGE_REVIEW:[ \t]*([^\r\n]*)", report, re.MULTILINE)
+            if [value.strip().lower() for value in verdicts] != ["pending"]:
+                raise ProtocolError(
+                    f"Stage Review {review_stage} must return exactly one STAGE_REVIEW: pending before its reading gate. "
+                    "Resolve the reported blocker and present the stage again.\n" + report
+                )
+        elif kind in {"review", "quality", "standards", "analyze", "convergence", "simplify-verify"}:
             stage = "converge" if kind == "convergence" else kind
             verdict = "converged" if kind == "convergence" else "pass"
-            if not self.current(state, stage, verdict):
+            if not self.current(state, stage, verdict, scope="outgoing-diff" if kind == "review" else None):
                 raise ProtocolError(f"Current {stage} {verdict} is required; inspect status and the original owner report.")
         elif kind == "planning":
+            if workflow_run or "design" in state["approvals"]:
+                self._require_design_approval(state)
             dirty = self.execution_dirty_paths()
             if dirty:
                 raise ProtocolError("Planning checkpoint requires a clean execution entry. Declared run operational records do not block; commit only approved planning paths under project authorization. Dirty paths:\n" + "\n".join(dirty))
@@ -2213,6 +3391,9 @@ class Runtime:
             state["evidence_observation"] = self._observe_evidence(state)
             self.save(state)
         elif kind == "approval-provenance":
+            missing = [name for name in REQUIRED_APPROVALS[state["lane"]] if state["approvals"].get(name, {}).get("choice") != "approve"]
+            if missing:
+                raise ProtocolError("Required approvals are missing or unapproved: " + ", ".join(missing))
             missing = [
                 name for name, receipt in state["approvals"].items()
                 if receipt.get("choice") == "approve"
@@ -2375,13 +3556,70 @@ class Runtime:
             raise ProtocolError("The Simplify approval has no candidate identity; present and record the actual choice.")
         return candidates
 
-    def present(self, name: str, inputs: list[str], bindings: list[str] | None = None, operation_id: str | None = None) -> dict[str, Any]:
+    def _design_files(self, state: dict[str, Any]) -> list[str]:
+        plan = self.bound_file(state, "plan")
+        files = [self.bound_file(state, "spec"), plan]
+        for name in sorted(PLANNING_OUTPUT_NAMES):
+            path = self.inside(plan.parent / name)
+            if path.exists():
+                files.append(path)
+        contracts = self.inside(plan.parent / "contracts")
+        if contracts.exists() and not contracts.is_dir():
+            raise ProtocolError("The bound plan's contracts path must be a directory.")
+        for path in sorted(contracts.rglob("*")):
+            path = self.inside(path)
+            if not path.is_dir():
+                files.append(path)
+        return [self.relative(path) for path in files]
+
+    def _design_review_inputs(self, file: str) -> list[str]:
+        path = self.inside(file)
+        if path != self.local / "design-inputs.json":
+            raise ProtocolError("Use this run's runtime/design-inputs.json for additional design review files.")
+        names = read_json(path).get("paths")
+        if not isinstance(names, list) or any(not isinstance(name, str) or not name for name in names):
+            raise ProtocolError("Design inputs must declare a paths array of exact project-relative files.")
+        if any(self.relative(self.inside(name)) != name or self.inside(name).is_relative_to(self.local) for name in names):
+            raise ProtocolError("Design input paths must be normalized project files outside this run's runtime directory.")
+        return [self.relative(path), *names]
+
+    def _check_approval_inputs(self, state: dict[str, Any], name: str, receipt: dict[str, Any], *, approved_design: bool = False) -> None:
+        inputs = receipt["inputs"]
+        if name == "design" and not set(self._design_files(state)) <= inputs.keys():
+            raise ProtocolError("Design files were added or omitted; present the complete design again before approval.")
+        for value, expected in inputs.items():
+            if approved_design and value == self.relative(self.directory / "exploration.md"):
+                # Later planning stages append bookkeeping to the exploration packet.
+                continue
+            path = self.inside(value)
+            if not path.is_file() or digest(path.read_bytes()) != expected:
+                raise ProtocolError(f"Presented inputs changed: {value}; present again before accepting or reusing approval.")
+
+    def _require_design_approval(self, state: dict[str, Any]) -> None:
+        receipt = state["approvals"].get("design", {})
+        if receipt.get("choice") != "approve" or receipt.get("source") not in APPROVAL_SOURCES - {"unspecified"}:
+            raise ProtocolError("A current design approval with actual provenance is required before execution.")
+        self._check_approval_inputs(state, "design", receipt, approved_design=True)
+
+    def present(self, name: str, inputs: list[str], bindings: list[str] | None = None, operation_id: str | None = None, file: str | None = None) -> dict[str, Any]:
         state = self.load()
         request = self._operation_request("present", {"name": name, "inputs": list(inputs), "bindings": list(bindings or [])})
+        if file is not None:
+            if name != "design":
+                raise ProtocolError("Only design presentation accepts a design inputs file.")
+            request["file"] = file
+        if name == "execution" and state["lane"] == "feature":
+            self._require_design_approval(state)
         replay = self._operation_replay(state, operation_id, "present", request)
         if replay is not None:
+            if name == "design":
+                self._check_approval_inputs(state, name, replay)
             return replay
         resolved_inputs = [*inputs, *(self.relative(self.bound_file(state, item)) for item in (bindings or []))]
+        if name == "design":
+            resolved_inputs.extend(self._design_files(state))
+            if file is not None:
+                resolved_inputs.extend(self._design_review_inputs(file))
         safe_id(name)
         if not resolved_inputs:
             raise ProtocolError("Presentation needs the actual files shown at the gate.")
@@ -2406,7 +3644,7 @@ class Runtime:
         self.save(state)
         return receipt
 
-    def decide(self, name: str, choice: str, source: str = "unspecified", quote: str | None = None, operation_id: str | None = None) -> dict[str, Any]:
+    def decide(self, name: str, choice: str, source: str = "unspecified", quote: str | None = None, operation_id: str | None = None, workflow_run: str | None = None) -> dict[str, Any]:
         state = self.load()
         if source not in APPROVAL_SOURCES:
             raise ProtocolError("Unknown approval source; use workflow-gate, user-reply, imported, or unspecified.")
@@ -2419,17 +3657,30 @@ class Runtime:
             request_payload["quote"] = quote
         request = self._operation_request("decide", request_payload)
         replay = self._operation_replay(state, operation_id, "decide", request)
+        receipt = state["approvals"].get(name)
+        if name == "design":
+            if not receipt:
+                raise ProtocolError("Present the complete design before recording its approval.")
+            self._check_approval_inputs(state, name, receipt)
+            if workflow_run:
+                if choice == "approve" and receipt["choice"] == "approve" and receipt.get("source") == "user-reply":
+                    # A paused Workflow can continue after a fresh, exact user
+                    # approval in the shared-session route. Keep that receipt.
+                    return receipt
+                output = self._workflow_step_output(workflow_run, "design-present")
+                shown = output.get("data")
+                if not isinstance(shown, dict) or shown.get("inputs") != receipt["inputs"]:
+                    raise ProtocolError("This Workflow gate did not present the current design; obtain a fresh approval for the new presentation.")
+            if replay is not None and replay.get("inputs") != receipt["inputs"]:
+                raise ProtocolError("The previous design decision does not cover the new presentation; obtain a fresh approval.")
         if replay is not None:
             return replay
-        receipt = state["approvals"].get(name)
         if not receipt or receipt["choice"] != "pending" or choice not in {"approve", "reject"}:
             if operation_id is not None and receipt and receipt.get("operation_id") == operation_id and receipt.get("choice") == choice:
                 return receipt
             raise ProtocolError("Record a real choice against an existing pending presentation.")
-        for value, expected in receipt["inputs"].items():
-            path = self.inside(value)
-            if not path.is_file() or path.is_symlink() or digest(path.read_bytes()) != expected:
-                raise ProtocolError("Presented inputs changed while the gate was paused; present again before accepting a choice.")
+        if name != "design":
+            self._check_approval_inputs(state, name, receipt)
         receipt["choice"] = choice
         receipt["source"] = source
         receipt["decided_at"] = datetime.now(timezone.utc).isoformat()
@@ -2437,6 +3688,8 @@ class Runtime:
             receipt["quote"] = quote
         if operation_id is not None:
             receipt["operation_id"] = self._operation_id(operation_id)
+        interventions = self._ensure_telemetry(state)["human_interventions"]
+        interventions["approvals" if choice == "approve" else "rejections"] += 1
         self._operation_store(state, operation_id, "decide", request, receipt)
         self.save(state)
         return receipt
@@ -2453,7 +3706,7 @@ class Runtime:
             self.require("review")
             if state["lane"] == "feature":
                 self.audit_task_closure(state)
-            state["evidence_observation"] = self._observe_evidence(state)
+            state["evidence_observation"] = self._observe_evidence(state, strict=True)
             state["handoff_observation"] = self._require_handoff_native(state, persist=False)
         state["phase"] = name
         result = self.status(state)
@@ -2514,6 +3767,121 @@ class Runtime:
             state["terminal_status"] = terminal_status
         self.save(state)
         return {"eligible": True, "outcome": outcome, "pull_request": pr or (existing if existing else None), "writes_performed": False}
+
+    def metrics(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Return stable, non-semantic run counters for CI or local telemetry."""
+
+        if state is None:
+            state = self.load()
+        current = self.status(state)
+        stages = state.get("stages", {})
+        stage_verdicts = {
+            name: value.get("verdict")
+            for name, value in stages.items()
+            if isinstance(value, dict) and isinstance(value.get("verdict"), str)
+        }
+        attempts = state.get("attempts", {})
+        review_attempts = attempts.get("review:outgoing-diff", {})
+        convergence_attempts = attempts.get("convergence:outgoing-diff", {})
+        approvals = state.get("approvals", {})
+        approval_counts = {
+            "approved": sum(1 for value in approvals.values() if isinstance(value, dict) and value.get("choice") == "approve"),
+            "rejected": sum(1 for value in approvals.values() if isinstance(value, dict) and value.get("choice") == "reject"),
+            "pending": sum(1 for value in approvals.values() if isinstance(value, dict) and value.get("choice") == "pending"),
+        }
+        rows = []
+        review = stages.get("review")
+        if isinstance(review, dict) and isinstance(review.get("data"), dict):
+            rows = review["data"].get("acceptance_traceability") or []
+        acceptance_counts = {
+            "rows": len(rows) if isinstance(rows, list) else 0,
+            "verified": sum(1 for row in rows if isinstance(row, dict) and row.get("status") == "verified") if isinstance(rows, list) else 0,
+            "gaps": sum(1 for row in rows if isinstance(row, dict) and row.get("status") not in {"verified", "not-applicable"}) if isinstance(rows, list) else 0,
+        }
+        telemetry = state.get("telemetry")
+        if isinstance(telemetry, dict) and telemetry.get("schema_version") == TELEMETRY_SCHEMA:
+            stage_runs = telemetry.get("stage_runs", {})
+            stage_durations = {
+                stage: round(float(value.get("elapsed_seconds", 0.0)), 6)
+                for stage, value in stage_runs.items()
+                if isinstance(value, dict)
+            }
+            repeated_checks = {
+                stage: max(0, int(value.get("retries", 0)))
+                for stage, value in stage_runs.items()
+                if isinstance(value, dict)
+            }
+            created_at = telemetry.get("created_at")
+            elapsed_seconds: float | None = None
+            if isinstance(created_at, str):
+                try:
+                    elapsed_seconds = round(
+                        max(0.0, (datetime.now(timezone.utc) - datetime.fromisoformat(created_at)).total_seconds()),
+                        6,
+                    )
+                except ValueError:
+                    elapsed_seconds = None
+            repair = telemetry.get("repair", {})
+            completed = int(repair.get("completed", 0)) if isinstance(repair, dict) else 0
+            resolved = int(repair.get("resolved", 0)) if isinstance(repair, dict) else 0
+            repair_efficiency = {
+                "reserved": int(repair.get("reserved", 0)) if isinstance(repair, dict) else 0,
+                "completed": completed,
+                "resolved": resolved,
+                "resolution_rate": round(resolved / completed, 6) if completed else None,
+            }
+            telemetry_metrics = {
+                "created_at": created_at,
+                "updated_at": telemetry.get("updated_at"),
+                "elapsed_seconds": elapsed_seconds,
+                "stage_durations_seconds": stage_durations,
+                "stage_runs": {
+                    stage: int(value.get("started", 0))
+                    for stage, value in stage_runs.items()
+                    if isinstance(value, dict)
+                },
+                "repeated_checks": repeated_checks,
+                "human_interventions": telemetry.get("human_interventions", {}),
+                "repair_efficiency": repair_efficiency,
+            }
+        else:
+            telemetry_metrics = {
+                "created_at": None,
+                "updated_at": None,
+                "elapsed_seconds": None,
+                "stage_durations_seconds": {},
+                "stage_runs": {},
+                "repeated_checks": {},
+                "human_interventions": {"approvals": 0, "rejections": 0},
+                "repair_efficiency": {
+                    "reserved": 0,
+                    "completed": 0,
+                    "resolved": 0,
+                    "resolution_rate": None,
+                },
+            }
+        return {
+            "schema_version": 1,
+            "delivery_run": self.run,
+            "lane": state["lane"],
+            "status": current["status"],
+            "phase": state["phase"],
+            "head": self.git("rev-parse", "HEAD").decode().strip(),
+            "started_head": state.get("started_head"),
+            "stage_verdicts": stage_verdicts,
+            "pending_stage_count": len(state.get("pending", {})),
+            "blocker_count": len(current.get("blockers", [])),
+            "approval_counts": approval_counts,
+            "acceptance_counts": acceptance_counts,
+            "attempts": {
+                "review_used": review_attempts.get("used", 0) if isinstance(review_attempts, dict) else 0,
+                "review_pending": review_attempts.get("pending") if isinstance(review_attempts, dict) else None,
+                "convergence_used": convergence_attempts.get("used", 0) if isinstance(convergence_attempts, dict) else 0,
+                "convergence_pending": convergence_attempts.get("pending") if isinstance(convergence_attempts, dict) else None,
+            },
+            "telemetry": telemetry_metrics,
+            "migration": state.get("migration"),
+        }
 
     def status(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
         if state is None and not self.path.exists():
@@ -2587,6 +3955,8 @@ class Runtime:
                     "source": value.get("source", "unspecified"),
                     "quote": value.get("quote"),
                     "decided_at": value.get("decided_at"),
+                    "presented_head": value["presented_head"],
+                    "inputs": value["inputs"],
                 }
                 for key, value in state["approvals"].items()
             },
@@ -2602,11 +3972,12 @@ def main(argv: list[str] | None = None) -> int:
         "init", "bind", "phase", "begin", "record", "owner-result", "needs", "require",
         "reserve", "complete", "present", "decide", "status", "resume", "active", "outcome",
         "task-start", "task-gate", "task-record", "verify-publication", "close-record",
-        "slice-record", "slice-check", "handoff-check",
+        "slice-record", "slice-check", "handoff-check", "dispatch-review-fix",
+        "export", "import", "metrics",
     ))
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--run")
-    parser.add_argument("--workflow-run", help="engine run id used to derive the persisted active occurrence operation key")
+    parser.add_argument("--workflow-run", help="engine run id for checkpoint-bound guards and operation journaling")
     parser.add_argument("--lane", choices=sorted(LANES))
     parser.add_argument("--bug-slug")
     parser.add_argument("--feature-dir")
@@ -2625,12 +3996,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--record-result", action="store_true", help="validate and record the generated owner result in one call")
     parser.add_argument("--planning-manifest", help="exact project-relative checkpoint manifest under this run's runtime directory")
     parser.add_argument("--kind")
+    parser.add_argument("--review-stage")
+    parser.add_argument("--workflow-step")
     parser.add_argument("--scope", default="outgoing-diff")
     parser.add_argument("--name")
     parser.add_argument("--choice", choices=("approve", "reject"))
     parser.add_argument("--source", choices=sorted(APPROVAL_SOURCES), default="unspecified", help="actual origin of the recorded gate choice")
     parser.add_argument("--quote", help="exact user reply for --source user-reply")
     parser.add_argument("--attempt", type=int)
+    parser.add_argument("--repair-slots", type=int)
     parser.add_argument("--resume", nargs="?", const=True, type=int)
     parser.add_argument("--outcome", choices=("merged", "closed", "superseded", "unverified"))
     parser.add_argument("--verified", action="store_true")
@@ -2690,7 +4064,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ProtocolError("active discovers runs without --run; use status --run <id> for one known run.")
             runtime = Runtime(args.root, args.run)
             operation = args.operation
-            mutation_operations = {"init", "bind", "phase", "begin", "record", "owner-result", "reserve", "complete", "present", "decide"}
+            mutation_operations = {"init", "bind", "phase", "begin", "record", "owner-result", "reserve", "complete", "present", "decide", "import"}
             if args.workflow_run and args.operation_id:
                 raise ProtocolError("Use either --workflow-run for engine occurrence journaling or an explicit --operation-id, not both.")
             operation_id = args.operation_id
@@ -2724,7 +4098,12 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.write("true" if runtime.needs(args.kind) else "false")
                 return 0
             elif operation == "require":
-                result = runtime.require(args.kind)
+                result = runtime.require(
+                    args.kind,
+                    args.workflow_run,
+                    args.review_stage,
+                    args.workflow_step,
+                )
             elif operation == "reserve":
                 result = runtime.reserve(args.kind, args.scope, args.resume, operation_id)
                 if args.plain:
@@ -2732,12 +4111,24 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
             elif operation == "complete":
                 result = runtime.complete(args.kind, args.scope, args.attempt, operation_id)
+            elif operation == "dispatch-review-fix":
+                result = runtime.dispatch_review_fix(args.workflow_run, args.attempt, args.repair_slots)
+            elif operation == "export":
+                if not args.file:
+                    raise ProtocolError("export requires --file for the transfer archive.")
+                result = runtime.export_run(args.file)
+            elif operation == "import":
+                if not args.file:
+                    raise ProtocolError("import requires --file for the transfer archive.")
+                result = runtime.import_run(args.file)
+            elif operation == "metrics":
+                result = runtime.metrics()
             elif operation == "present":
-                result = runtime.present(args.name, args.input, args.binding, operation_id)
+                result = runtime.present(args.name, args.input, args.binding, operation_id, args.file)
             elif operation == "decide":
                 if args.source == "workflow-gate" and not args.workflow_run:
                     raise ProtocolError("workflow-gate approval requires --workflow-run from the actual workflow gate.")
-                result = runtime.decide(args.name, args.choice, args.source, args.quote, operation_id)
+                result = runtime.decide(args.name, args.choice, args.source, args.quote, operation_id, args.workflow_run)
             elif operation == "outcome":
                 result = runtime.outcome(args.outcome, args.verified, args.pr)
             elif operation == "verify-publication":

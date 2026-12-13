@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: quality:commands/speckit.quality.check.md
-  version: 0.7.3
+  version: 0.9.0
 ---
 
 # Project Quality Check
@@ -32,6 +32,11 @@ checks. The runtime validates receipt identity and exit codes; this command's
 quality judgment and a successful shell exit do not substitute for each other.
 Without both runtime arguments, do not create runtime state.
 
+The selected final Playwright observation is owned by `speckit.delivery.skill`
+after Review. Quality may execute configured browser checks and store their
+receipts under `runtime/`, but it must not create, update, or reference
+`observations/result.md`.
+
 Determine the repository HEAD, base/head diff, changed paths, and (when
 provided) the task identifier. Read
 `.specify/extensions/quality/quality-config.yml` when present, then read only
@@ -53,6 +58,10 @@ a profile gap for them. Exclusion is scope control, never a quality pass.
 Apply the following closure rules:
 
 1. Run every applicable executable command. A failing command is `blocked`.
+   When an applicable profile requires tests, verify how many cases actually
+   executed. Zero executed cases or an unavailable count blocks the verdict
+   even when the test command exits successfully. Keep the original runner
+   summary or machine report. Skipped cases do not count as executed.
 2. If a changed source path has no profile and `unprofiled_changed_paths` is
    `block`, return `blocked` with `quality-profile-missing`; do not infer a
    language default.
@@ -92,6 +101,16 @@ checkout hash attached to an old hook result is not evidence of execution on new
 contents. Input changes during execution make the result blocked until a stable
 check is established. Missing identity/tools cannot produce a closure pass.
 
+In runtime data set `tests_required: true` whenever the applicable profiles
+require tests. Always include `required_checks` as the sorted configured command
+strings for every applicable profile, including commands that use
+`{changed_files}` or `{affected_tests}`. Runtime compares this list with the
+project configuration and rejects an omitted or extra obligation. Label each
+test check with `kind: test`. Use its original summary as `evidence` or bind a
+separate original test report with `test_report` using the same
+`{path,sha256}` shape. Report a concrete blocking reason for a required test
+check without verifiable execution evidence.
+
 Return a compact, machine-readable report in this exact shape:
 
 ```text
@@ -103,6 +122,8 @@ CONTENT_FINGERPRINT: <hash/method and checked-input manifest reference>
 CHECK_CONFIG_FINGERPRINT: <hash/method for effective check configuration>
 EXCLUDED_PATHS: <paths or none>
 PROFILES: <matched profile ids>
+REQUIRED_CHECKS: <sorted configured command strings or none>
+TESTS_REQUIRED: true | false
 CHECKS:
 - <profile/check>: pass | fail | not-applicable | unavailable — <evidence>
 CHECK_RECEIPTS:

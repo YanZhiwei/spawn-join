@@ -5,6 +5,11 @@ pull_request_template 或自己的 .github/pull_request_template.md 覆盖本模
 保持 `Part of #` / `Closes #` 为英文，GitHub 依赖这些关键字关联和关闭 Issue。
 -->
 
+Delivery-Run:
+Delivery-Lane:
+Delivery-Reviewed-Head:
+Delivery-Evidence:
+
 ## 摘要
 
 <!-- 用几句话说明解决的问题、合并后的最终行为，以及本次明确不包含的范围。 -->
@@ -38,6 +43,32 @@ Part of #<issue>；仅最终发布层或最终汇总使用 Closes #<issue>。
 |  |  |  |
 
 - 未执行或未覆盖的验证及原因：
+
+## 架构与维护性审查
+
+<!-- 从最终 Review 与同一快照的 Evidence 汇总。保留原 finding ID 和处理结论。
+     覆盖依赖边界、职责与状态归属、复杂度、测试维护成本、跨任务集成。
+     旧报告缺少小结时说明缺失原因；本节为报告项，沿用既有审查判定。 -->
+
+| 检查项 | 约束与实际变化 | 证据 | 处理结论与 finding ID |
+| --- | --- | --- | --- |
+|  |  |  |  |
+
+- 已记录的后续事项与去向：
+
+## 用户／操作员观察
+
+<!-- 仅在本次交付请求了 Playwright observe 时填写。保留实际场景、固定
+     Skill 路由、命令结果、产物路径和限制。截图取自 Evidence 中本次
+     选择并核实的产物。 -->
+
+- 状态：`observed`、`not-run` 或 `unavailable`
+- 场景与实际入口：
+- Skill 路由与资源：
+- 浏览器命令与结果：
+- 文本快照或日志路径及摘要：
+- 截图状态及已核实的产物路径：
+- 限制与未覆盖项：
 
 ## 影响（仅填写适用项）
 
@@ -115,6 +146,17 @@ Part of #<issue>；仅最终发布层或最终汇总使用 Closes #<issue>。
 - Base 分支、依赖及合并顺序：
 - 本层不包含：
 - 本层回滚：
+
+### User Story / 方向检查（仅切片交付）
+
+- User Story ID / 意图：
+- Real entry point / 实际入口：
+- Demonstration setup / 演示前置：
+- Acceptance walkthrough / 验收步骤：
+- Expected observable result / 预期可观察结果：
+- Observed result / 实际观察结果：`observed`、`not-run` 或 `unavailable`
+- Direction check：`not-run`、`aligned`、`needs-clarify` 或 `needs-replan`
+- Evidence / next route：
 
 ### Rollup（仅最终汇总 PR）
 

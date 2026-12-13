@@ -77,6 +77,10 @@ Compare the actual added or materially changed responsibilities, state, public
 interfaces, dependencies, and lifecycle mechanisms to the approved design and
 applicable requirements/constraints. For Bugfix use the approved assessment; for
 Lightweight use the bounded request and project rules, without demanding a Plan.
+For Feature, also compare the actual entry points and dependency edges with any
+`ARCHITECTURE_ENTRY` supplied by Quality Brief. A bypassed owner, new reverse
+dependency, or changed entry point is evidence for the existing design-deviation
+finding lifecycle. It does not create a new runtime gate.
 In architecture evidence, cite each significant difference, its claimed need,
 actual consumers/invariant and verification, and one supported disposition:
 
@@ -98,6 +102,25 @@ existing finding severity/lifecycle and lane-owned repair rules below; a mere
 preference for fewer abstractions is not a blocker. Record no significant deviation
 with its inspected evidence when appropriate, rather than manufacturing a finding.
 Keep this in architecture evidence/findings, not a new verdict or report schema.
+
+### ADR verification for outgoing Review
+
+When Delivery supplies `adr_review` in the pending input, verify every listed
+ADR. Read the current decision and its implementation and verification record.
+For the clauses affected by the diff, trace the production behavior through its
+entry points and check what its tests actually assert against the same inputs.
+Compare implementation-only ADR edits with the underlying code and evidence.
+Record each conclusion with the clause, source path or symbol, and relevant tests
+or other reproducible evidence, including why unchanged behavior still meets the
+decision after a refactor. A test passing with an assertion that contradicts
+the ADR is evidence of a discrepancy.
+
+Record a confirmed discrepancy as an open blocking architecture finding and a
+`blocked` ADR check. Use `incomplete` when the evidence cannot establish
+alignment. A change to an accepted decision follows the project's existing
+decision and approval rules. Write the ticket, input fingerprint, target, base,
+and exact per-ADR checks in the native report and its runtime data as defined
+by the Delivery runtime contract. No additional reviewer is needed.
 
 ## Review method and calibration
 
@@ -148,6 +171,74 @@ at least an `important` finding; if it changes review size, merge risk, or slice
 boundaries, the review is blocked or incomplete. A budget exception never waives
 a correctness, security, or coverage finding.
 
+### Architecture and maintainability closeout
+
+For `scope: outgoing-diff` in every lane, include an
+`architecture_maintainability` summary in this native report before Evidence and
+Handoff. Use this report's snapshot and the lane's approved requirements,
+architecture entry, project rules, and applicable ADRs as the baseline.
+Inspect the complete outgoing change across tasks, User Stories, and slices
+where present, following affected callers and dependencies where needed.
+
+Cover these five areas, with actual before/after changes and source evidence:
+
+- `boundaries` checks entry points, module boundaries, dependency direction,
+  cycles, and access to another owner's internal interfaces.
+- `ownership` checks responsibility, duplicated rules or representations,
+  configuration, state, public interfaces, and lifecycle ownership.
+- `complexity` checks added branches, wrappers, abstractions, and extension
+  points against their actual consumers and present requirements. Explain the
+  concrete navigation or contract burden of a maintenance change.
+- `tests` checks the Quality Brief's reuse decision, overlapping scenarios,
+  assertion quality, and fixtures or mocks that increase maintenance cost.
+  Relate each added regression to the distinct failure it detects.
+- `integration` checks whether the combined tasks, User Stories, and slices
+  preserve interfaces, data flow, invariants, and lifecycle behavior across
+  affected modules.
+
+Each row records the applicable constraint or heuristic, actual change,
+evidence, disposition, and related native finding IDs. Use `aligned` for an
+evidenced result, `suggestion` for a supported improvement opportunity,
+`finding` to reference the existing finding lifecycle, `unavailable` with the
+exact evidence gap, or `not-applicable` with the inspected scope and reason.
+Task passes and green tests supply verification context alongside this analysis.
+Bind each conclusion to the integrated change and its actual consumers.
+
+This summary is advisory, with its availability outside runtime readiness
+requirements. Existing six-dimension verdicts and finding rules
+govern substantiated defects, material design decisions, and required coverage.
+Record improvement suggestions here and route accepted work through existing
+Simplify, lane repair, or Plan/ADR owners. Preserve their finding identities and
+follow-up dispositions. Task review retains its focused scope. A broader
+repository audit follows an explicitly requested scope or an evidenced risk
+in the affected modules.
+
+### Feature acceptance traceability
+
+For `lane: feature`, add one row for each key acceptance criterion from the
+approved Spec, Plan, or acceptance checklist. Use the stable requirement or
+scenario ID when one exists. Trace the criterion to the implementation path or
+symbol, the concrete test case or observed verification, and the exact evidence
+reference consumed by this review. Carry the Quality Brief's test decision into
+the row. Use `reuse` when an existing case covers the criterion, `extend` when
+an existing case gains the missing assertion or scenario, and `new-regression`
+when the existing suite cannot distinguish the required behavior. A
+`new-regression` row records the concrete reason and expected failure path.
+
+Keep `result`, `relevance`, and `snapshot` separate. A passing command can still
+be `unrelated-pass` when its cases do not exercise the criterion, or
+`stale-snapshot` when its report was produced from inputs different from the
+reviewed snapshot. A skipped case remains `skipped`. Use `verified` only when a
+relevant case passed against the current reviewed snapshot. Record `failed`,
+`not-run`, or `not-applicable` with a concise note when they apply.
+
+The runtime validates every row's shape, evidence references, test decision,
+result/relevance/snapshot relationship, and stable criterion identity. A
+Feature Review may pass only when every identified acceptance criterion is
+`verified` or explicitly `not-applicable`; `skipped`, `unrelated-pass`,
+`stale-snapshot`, `failed`, and `not-run` remain blocking gaps. Preserve the
+reported gaps in the table and never upgrade a status to `verified`.
+
 ## Finding lifecycle
 
 Preserve prior IDs and explicitly account for each open finding:
@@ -188,6 +279,32 @@ coverage:
   partial: []
   unreviewed: []
   excluded: [] # reason for genuinely outside-scope/generated paths
+architecture_maintainability: [] # advisory outgoing-diff summary for every lane
+# Each row uses:
+# - area: boundaries | ownership | complexity | tests | integration
+#   constraint: applicable policy/ADR/design reference, or the stated heuristic
+#   change: actual before/after change within the reviewed scope
+#   evidence: [] # inspected source, consumers, and exact-snapshot verification
+#   disposition: aligned | suggestion | finding | unavailable | not-applicable
+#   finding_ids: [] # existing native finding IDs when applicable
+#   note: maintenance impact, rationale, or the exact applicability/evidence gap
+acceptance_traceability: [] # Feature only; one row per key acceptance criterion
+# Each row uses:
+# - id: stable requirement/scenario ID, such as FR-003 or SC-02
+#   source: spec.md:FR-003 or the approved checklist path
+#   criterion: concise approved acceptance text
+#   implementation: [path/to/file.py:symbol]
+#   test_decision: reuse | extend | new-regression | not-applicable
+#   existing_test: path::test case, or none
+#   new_regression_reason: why an existing test cannot distinguish the behavior, or none
+#   test_case: exact test name, scenario, or observed verification
+#   command: command or evidence-producing action
+#   result: pass | fail | skipped | not-run | not-applicable
+#   relevance: direct | indirect | unrelated | unknown
+#   snapshot: current | stale | unavailable
+#   status: verified | skipped | unrelated-pass | stale-snapshot | failed | not-run | not-applicable
+#   evidence: [] # report/log references, with path and digest when available
+#   note: why the status applies or what remains to verify
 method_receipt:
   status: builtin | applied | fallback | blocked
   provider: builtin | skill

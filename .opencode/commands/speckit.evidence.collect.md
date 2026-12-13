@@ -19,6 +19,10 @@ these arguments as transport, not as a suggestion to discover a different run:
 - `lane=feature|bugfix|lightweight`
 - `delivery_run=<safe-id>`
 - `evidence=.specify/delivery/<delivery_run>/evidence.md`
+- optional `with_observe` and `capture_screenshots` for the current run's
+  browser evidence choice
+- optional `observation=.specify/delivery/<delivery_run>/observations` for
+  browser or operator-flow artifacts produced by the final observe companion
 - `exploration=.specify/delivery/<delivery_run>/exploration.md` for Feature and
   Bugfix only
 - the lane's request text (Feature spec, Bugfix report, or Lightweight change);
@@ -68,6 +72,16 @@ If an existing canonical file's identity conflicts with the supplied lane, run,
 canonical path, Feature identity, or Bug slug, stop. Do not relocate, overwrite,
 choose the newest record, or repair the mismatch by changing metadata.
 
+When `with_observe=false`, record `not-run` and leave earlier observation
+artifacts out of this snapshot. Otherwise, when `observation` is supplied,
+require the exact project-relative path `.specify/delivery/<delivery_run>/observations`
+and read its `result.md` using the installed Delivery
+`.specify/templates/skill-execution.md` contract. Verify the recorded run, lane,
+reviewed HEAD, content fingerprint, and referenced artifact digests before
+carrying `observed`. When a requested result is missing, stale, or
+unverifiable, report `unavailable` with the reason. A legacy call with no
+observation request and no result is `not-run`.
+
 ### 2. Bind evidence to this reviewed change
 
 Resolve the live base, `reviewed_head`, merge-base, outgoing diff, and changed
@@ -97,6 +111,37 @@ original official fix/test reports, or Lightweight's bounded request and
 applicable policy. Do not make Bugfix or Lightweight depend on Feature artifacts.
 Use the final Review and Standards reports as evidence consumers, not as a reason
 to create another review or task queue.
+
+For every lane, carry the final Review's `architecture_maintainability` summary
+into this validation snapshot using the Reviewer-owned
+`.specify/extensions/review/templates/reviewer.md` closeout contract.
+Preserve its areas, constraints, actual changes, evidence, dispositions, and
+native finding IDs together with the source report reference and reviewed
+identity. Record an older report's missing summary as unavailable with its
+reason. Keep suggestions and evidence gaps explicit under the existing verdict
+and freshness rules. This summary is advisory.
+
+Carry the current observation's scenario, route, text artifacts, command
+results, and status into the same validation snapshot. Carry screenshot
+references only when the current run's `capture_screenshots=true` and the
+current result verifies those captures. Without that choice, record
+`screenshot_status: not-requested` and leave prior or incidental image
+captures out of the snapshot. If the user requested screenshots but none can
+be verified, record `unavailable` with the reason. A legacy result without
+screenshot provenance can still supply verified text results. Observation
+evidence supplements Quality, Standards, Review, and acceptance traceability.
+
+For Feature, read the current final Review's `acceptance_traceability` rows and
+carry them into the same validation snapshot. Preserve each row's criterion,
+implementation, test decision, existing test, new-regression reason, test case,
+result, relevance, snapshot, status, and evidence references. Do not infer a row
+from a green command, replace `unrelated-pass`,
+`skipped`, or `stale-snapshot` with `verified`, or create a new acceptance
+criterion during Evidence collection. If the current Review has no table, record
+the traceability section as unavailable with the exact reason in the snapshot's
+limitations. The runtime validates the carried rows, and a Feature Review cannot
+pass while an identified criterion remains `skipped`, `unrelated-pass`,
+`stale-snapshot`, `failed`, or `not-run`.
 
 Record deterministic identities for the evidence:
 
@@ -141,6 +186,12 @@ PR publication. It consumes their current, scope-bound records and reports gaps;
 it does not edit `tasks.md`, review findings, official Bugfix reports, or old
 receipts.
 
+For an outgoing Review with an ADR verification receipt, summarize its ADR
+paths, verdicts, and verification citations in the same validation snapshot.
+Use the current passing Review verified by Delivery's existing Review gate.
+Carry over only the reviewed identity and evidence; a stale or missing required
+receipt must return to Review before Evidence can be completed.
+
 ### 4. Write one durable same-run record
 
 Before publication, create or update only the exact canonical `evidence` path.
@@ -177,6 +228,52 @@ lane-specific fields that do not apply):
 - **assessment_hash**: <hash and method> # Bugfix
 - **pull_request**: <number or URL, or explicit pending value>
 ```
+
+For every lane, include an Architecture and maintainability section after the
+metadata and validation summary. Render the Reviewer summary as a compact table
+with area, constraint/change, evidence, disposition, finding IDs, and note.
+Keep unavailable or inapplicable areas visible with their reasons. Cite the
+source native report and its snapshot. When consuming a legacy report without
+this summary, state that it is unavailable and explain the missing source.
+
+When `observation` was supplied, append an Observation section beside the
+architecture summary:
+
+```markdown
+## User/operator observation
+
+- `observation_path`: `.specify/delivery/<run>/observations`
+- `status`: `observed` | `not-run` | `unavailable`
+- `scenario`: <approved scenario and real entry point>
+- `skill_route`: <SKILL_ROUTE and fixed resource identity>
+- `artifacts`: <current text artifact paths and SHA-256 digests, or none>
+- `commands`: <actual browser commands and results>
+- `screenshot_status`: `not-requested` | `captured` | `unavailable`
+- `screenshots`: <if captured, each path, SHA-256, and revision>
+- `limitations`: <missing environment, credentials, or comparison evidence>
+```
+
+Keep an absent optional observation explicit as `not-run` or `unavailable`.
+Do not convert an observation artifact into an acceptance-traceability
+`verified` row unless the native Review's current snapshot and criterion
+mapping support that conclusion.
+
+For a Feature record, append this human-readable table after the metadata and
+validation summary:
+
+```markdown
+## Acceptance traceability
+
+| ID | Source / criterion | Implementation | Test decision | Test basis | Result | Relevance | Snapshot | Status | Evidence / note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| FR-003 | `spec.md:FR-003` — <criterion> | `src/example.py:handle` | reuse | `tests/test_app.py::test_handle_rejects_empty` | pass | direct | current | verified | `<path or digest>` |
+```
+
+Include one row for every key Feature acceptance criterion. Keep rows with
+`skipped`, `unrelated-pass`, `stale-snapshot`, `failed`, `not-run`, or
+`not-applicable` visible and explain the status in the final column. A Feature
+Review pass requires every identified criterion to be `verified` or explicitly
+`not-applicable`.
 
 Every applicable field above is mandatory; omitting one is an invalid record, not
 an acceptable local shorthand. A green local suite or Quality receipt cannot
