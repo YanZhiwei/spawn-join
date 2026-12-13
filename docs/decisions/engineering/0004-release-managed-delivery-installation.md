@@ -29,8 +29,8 @@
 
 ## Decision
 
-- 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.4.5，Bundle 最低要求 1.2.3），
-  使用 v0.7.0 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.4.5 实际安装随包补丁 1.0.2，
+- 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.5.0，Bundle 最低要求 1.2.3），
+  使用 v0.9.0 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.5.0 实际安装随包补丁 1.0.2，
   Bundle 记录同时保留请求 pin 与实际版本。
 - 交付组件由 Bundle 管理，当前固定版本见[安装说明](../../development/spec-kit-delivery.md#固定版本与实际安装方式)。
   逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
@@ -71,7 +71,11 @@ Close outcome 的历史 head/merge proof 和内部 slice/远端 publication grou
 消费者影响契约，不新增配置字段或编排器。v0.5.0 注册 Spec Kit 扩展 Hook 与 8 个无参数适配
 命令，只复用原生工件，不新增 ticket、预算或审批；v0.6.0 增加逐阶段只读阅读复核、工件语言
 契约、审批来源和 `reviewed_head` 的仓库 CI 证据要求，三道正式 Gate 与原生 owner 不变；
-v0.7.0 增加引导安装脚本，不改变组件、Workflow、配置键或 runtime schema。不得用修改发布
+v0.7.0 增加引导安装脚本，不改变组件、Workflow、配置键或 runtime schema。v0.8.0 增加
+`skill_routes` 与随包固定的成熟 Skill 资源、可选 observe 和 Review 架构小结，v0.8.1
+增加 Run export/import、稳定 `metrics` 与 `verify-publication`，v0.8.2 增加公开发布验收
+与原子导入；v0.9.0 增加 Doctor 的三类就绪报告、`requirement_test_gate` 和运行指标扩展。
+这些键均可选，缺少时保持 `builtin` 路由与 `required` 覆盖门，不改变项目交付行为。不得用修改发布
 文件或降级全局 CLI 掩盖未来漂移。升级 Release 或改变宿主时重新执行隔离验证。用户级旧入口
 保留供其他项目使用，本项目使用 Bundle 管理的项目级命令。
 
@@ -142,6 +146,15 @@ Codex 为 48 个 `speckit-*` Skills。上游 46 项 runtime、11 项 outcome、5
 回归和安装态 smoke 全部通过。详情见
 [v0.7.0 evidence](../../../harness/evidence/delivery-v070-upgrade.md)。
 
+v0.9.0 经同一提交的隔离 worktree 演练后，通过正式 Release 的 Bundle 更新路径安装；
+10 个发布资产的大小与 SHA-256 与 Release 元数据一致，Bundle 为 0.9.0、13 个组件，108 个
+扩展文件与 3 条 Workflow 与固定 Tag 逐字节一致。886 个受版本控制文件中，101 个内容更新、
+26 个新增（4 个项目文档/记录与 6 份根元数据为显式变化），另有 55 个文件仅工作区行尾差异；
+项目自有源码、文档、脚本和 8 份 `*-config.yml` 逐字节保留，
+`auto_execute_hooks: false` 保持。OpenCode 为 49 个命令文件（48 个点号命令 + `sd` alias），
+Codex 为 49 个 `speckit-*` Skills；运行状态输出与升级前相同。详情见
+[v0.9.0 evidence](../../../harness/evidence/delivery-v090-upgrade.md)。
+
 ## Revision history
 
 - 2026-10-28：根据用户要求提出固定 Release 组件安装方案，记录 Bundle 的实际失败路径。
@@ -195,3 +208,8 @@ Codex 为 48 个 `speckit-*` Skills。上游 46 项 runtime、11 项 outcome、5
   逐文件一致性、受保护配置和上游回归结果见 [v0.7.0 安装记录](../../../harness/evidence/delivery-v070-upgrade.md)。
 - 2026-12-08：经隔离演练，从 v0.7.2 升至固定 Release v0.7.3。双宿主入口、项目配置和
   本地运行记录的复核结果见 [v0.7.3 安装记录](../../../harness/evidence/delivery-v073-upgrade.md)。
+- 2026-12-13：按维护者要求经隔离 worktree 演练，从 v0.7.3 升至固定 Release v0.9.0，
+  跨过 v0.7.4–v0.8.2 一并核对。来源、双宿主默认宿主、配置归属和授权边界不变；新增的
+  `skill_routes`、`method_adapters`、`requirement_test_gate` 保持缺省，发布资产、
+  逐文件一致性、受保护配置和检查结果见
+  [v0.9.0 安装记录](../../../harness/evidence/delivery-v090-upgrade.md)。

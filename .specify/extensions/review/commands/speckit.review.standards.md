@@ -25,6 +25,10 @@ stale, or incomplete native evidence must be represented as blocked/incomplete,
 never upgraded because the host exited zero. Without both runtime arguments, do
 not create runtime state.
 
+Standards may inspect outputs from the configured browser check, but the final
+acceptance observation belongs to `speckit.delivery.skill` after Review.
+Standards must not create, update, or reference `observations/result.md`.
+
 Resolve the live base, HEAD, task or batch scope, and changed paths. Read only
 the applicable policy sources configured in
 `.specify/extensions/quality/quality-config.yml`, relevant ADRs, and the
@@ -55,6 +59,11 @@ them as outside the governed scope; do not review them as production work.
 Review semantic standards that require judgment: unnecessary duplicate logic,
 ownership and directory boundaries, layer direction, single responsibility,
 public-surface growth, comment intent, and whether the change alters an ADR.
+When the Feature packet supplies `ARCHITECTURE_ENTRY` from Quality Brief,
+compare the actual changed entry points and dependency edges with that named
+owner. Report a different owner, bypassed entry point, or new reverse
+dependency through the existing Standards finding and verdict. This remains a
+semantic review decision and does not add a new runtime gate.
 Include these discipline checks:
 
 - **Behavior, not implementation.** Tests must exercise the user-visible

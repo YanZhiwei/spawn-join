@@ -10,6 +10,14 @@
   and relevant untracked files; HEAD alone cannot establish freshness.
 - Per-dimension verdicts, explicit coverage, actual reviewer independence, and
   `REVIEW_VERDICT: pass | blocked | incomplete` aggregation.
+- Feature acceptance traceability from approved criteria to implementation,
+  test reuse or new-regression decisions, concrete test cases, result relevance,
+  snapshot freshness, and evidence. The table is advisory and does not add a
+  hard gate in the current release.
+- An advisory architecture and maintainability closeout for every lane's final
+  review, covering boundaries, ownership, complexity, test maintenance, and
+  integrated behavior. It records evidence and references native finding IDs.
+  Evidence and Handoff carry the same summary and reviewed snapshot.
 - Stable finding IDs and `open/fixed-pending-review/resolved/dismissed` states.
   Omitted findings do not become resolved; fixers cannot approve their own fixes.
 - Reviewer-specific reading inputs with purpose/authority and required/conditional
@@ -21,8 +29,9 @@
   cannot be deleted merely because the plan omitted a local detail.
 
 Review is read-only. The coordinator prepares a focused packet and persists the
-report under the actual delivery run's `reviews/<scope>/review.yml`, honoring
-artifact policy. If independent review is unavailable, disclose self-review;
+report under the actual delivery run's `reviews/<scope>/`, honoring artifact
+policy. In a runtime-managed Review, each ticket has its own report and the
+runtime result points to the current one. If independent review is unavailable, disclose self-review;
 without the user's explicit acceptance it is incomplete, not pass.
 `speckit.delivery.review-fix` owns one verified repair pass; Review then verifies
 the repair and current coverage. Final review remains necessary after task passes.

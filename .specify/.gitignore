@@ -12,3 +12,9 @@ extensions/*/local-config.yml
 # Execution consent is stored separately in the user's local trust registry.
 integrations/packages/
 integrations/packages.json
+
+# Installer catalog caches and in-progress operation locks. Regenerated on
+# demand and never part of the project's installed or evidenced state.
+extensions/.cache/
+workflows/.cache/
+.workflow-install.lock

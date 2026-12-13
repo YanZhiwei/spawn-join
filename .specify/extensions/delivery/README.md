@@ -16,9 +16,12 @@ Invoke commands through the active host, not as shell executables:
 
 - `speckit.delivery.init`: review and initialize agent instructions, the
   Constitution, shared Git rules, and project Quality Profiles.
-- `speckit.delivery.doctor`: detect missing/stale components, profiles, and rule owners.
+- `speckit.delivery.doctor`: run a standalone project readiness check, separating
+  installed, configured, and executable evidence, then detect missing or stale
+  components, profiles, and rule owners.
 - `speckit.delivery.explore`: establish the current implementation baseline; investigate code, history, and references; show candidate scope.
 - `speckit.delivery.method`: apply a configured design, diagnosis/testing, or review method inside the existing phase.
+- `speckit.delivery.skill`: run a pinned mature Skill inside the existing owner scope.
 - `speckit.delivery.slice`: plan internal review slices, classify trunk safety, and resolve execution/publication modes.
 - `speckit.delivery.context`: optionally assemble an implementation-context brief.
 - `speckit.delivery.route`: orchestrate the selected lane and user approvals.
@@ -183,6 +186,48 @@ and [review](templates/method-review.md). The checkpoint remains usable without
 them. See the pinned [method review](../../REFERENCE-REVIEW.md#architecture-skill-methods)
 for adopted and rejected guidance; external skills are not automatically installed.
 
+## Direct mature Skill routes
+
+`skill_routes` in `delivery-config.yml` lets an existing implementation owner
+use a mature Skill directly. It does not create a second workflow. The shared
+[direct execution contract](templates/skill-execution.md) validates the local
+entrypoint, immutable revision, resource digests, allowed paths, fallback, and
+result block.
+
+| Route | Native owner | Bound mature Skill |
+| --- | --- | --- |
+| `implement` | Ralph task or approved lane implementation | Matt Pocock `tdd` at `4ae2317d` |
+| `test` | named regression or acceptance owner | Superpowers `writing-good-tests` at `2ce8aa15` |
+| `simplify` | Lightweight Simplify scan and approval | Sentry `code-simplifier` at `a582c51e` |
+| `observe` | Optional final acceptance observation before Evidence | Playwright CLI at `2bd93655` |
+
+New Delivery configurations bind these four fixed revisions with
+`provider: skill` and `fallback: block`. The exact entrypoints and relative
+references are shipped under
+`.specify/extensions/delivery/templates/skill-resources/`; clean Bundle
+installation makes them available before the first workflow, together with the
+upstream licenses and attribution notice in the corresponding resource folders.
+Doctor verifies
+their SHA-256 digests without fetching or installing mutable instructions.
+Existing project configurations keep their current route selection until they
+are explicitly updated. Invalid configuration blocks.
+
+The direct route can edit only the owner-provided source, test, documentation,
+or evidence paths. It cannot edit Spec/Plan/Tasks, runtime records, approvals,
+ADRs, branches, commits, or PRs. Ralph still owns task gates and commits.
+
+In the existing requirements or scope discussion, SD recommends browser
+verification when a user scenario benefits from it. The user can skip it,
+keep text-only results, or choose screenshots of an agreed screen. Direct
+workflow runs use `--input with_observe=true` for browser verification and
+add `--input capture_screenshots=true` only when the operator chooses images.
+Both inputs default to `false`. Playwright needs an available CLI, a supported
+browser, and a reachable scenario. The observe companion runs before Evidence
+and writes to the same run's `observations/` directory. See the
+[observation policy](templates/skill-execution.md#browser-observation-and-screenshots).
+Lightweight still runs its configured simplification, Quality, Standards,
+Review, Evidence, and Handoff steps after the Skill returns.
+
 Bugfix runs the same structural exploration before official `bug.assess`, which
 retains ownership of reproduction, diagnosis, and red evidence. Its existing
 assessment gate reviews fault path, both trees, repair/test scope, and limitations.
@@ -192,7 +237,11 @@ and explain a required lane change; the router can resume the appropriate lane
 with the same evidence.
 
 Lightweight states relevant paths and runs targeted checks without full
-exploration, external research, or two approval rounds. Historical `0.1.x`
+exploration, external research, or two approval rounds. Its native implementation
+node remains responsible for the change. The native Simplify scan is the default
+Lightweight owner; set `with_mature_skill_simplify=true` to opt into the pinned
+`speckit.delivery.skill purpose=simplify` companion before that scan. Bugfix keeps
+the official `bug.test` node after the optional `purpose=test` companion. Historical `0.1.x`
 release notes described gates as guided human checkpoints; current `0.6.x`
 transport is conditional and machine-checked for identity/freshness/completeness,
 while native owners and required user gates retain semantic readiness authority.
@@ -221,7 +270,7 @@ tracked. Exploration, slices, code-context, simplifications, receipts, and
 `evidence.md` keep their canonical run-root `artifact_policy`. They also remain
 freshness inputs: changing one invalidates a stored Review/receipt that consumed it.
 
-The `/sd` control surface supports six run-safe actions:
+The `/sd` control surface supports the run-safe actions below:
 
 - `action=help` explains the selected lane, records, gates, runtime location, and
   next safe action without starting a lane or invoking a model.
@@ -245,6 +294,21 @@ The `/sd` control surface supports six run-safe actions:
 - `action=phase delivery_run=<id> name=<phase>` records the current owner phase;
   it is not a completion assertion. Handoff readiness requires current Review and
   same-run Evidence.
+
+The installed helper also supports cross-worktree and telemetry operations:
+
+- `export --run <id> --file <archive.zip>` writes a digest-bound packet with the
+  run workspace, coordinator state, matching Workflow ledger, source HEAD, and
+  complete snapshot.
+- `import --run <id> --file <archive.zip>` restores the same run into another
+  worktree only when its HEAD and resulting snapshot match exactly. It never
+  overwrites an existing run or a conflicting Workflow ledger.
+- `metrics --run <id>` returns stable status, phase, stage, blocker, approval,
+  attempt, acceptance, and migration counters for the environment that owns
+  the local Run. Its telemetry block adds elapsed time, repeat checks, human
+  interventions, stage durations, and repair resolution efficiency. A clean
+  publication checkout should consume the JSON output from
+  `verify-publication` instead of invoking local-Run metrics.
 
 Shell conditions consume newline-free `needs` booleans. A false need skips the
 conditional owner/model branch entirely; there are no fixed no-op model slots. A
@@ -287,6 +351,36 @@ task IDs to independently reviewable internal slices and writes
 `.specify/delivery/<run>/slices.md`. It does not create a second queue:
 `tasks.md` remains Ralph's only execution source, and `slices.md` may not add,
 remove, or reorder tasks.
+
+Feature behavior slices reuse the `US#` identifiers already present in the
+Spec Kit `spec.md`. Prefer one user story per behavior slice and record its
+story statement, real entry point, demonstration setup, acceptance walkthrough,
+and expected observable result. Foundation, design, and release slices state
+which stories they enable. This keeps the decomposition aligned with Spec Kit
+while leaving the existing task queue and slice approval model intact.
+When one User Story still exceeds one independently demonstrable Slice, split
+that work into a separate Feature/spec and relate it through the owning roadmap
+or Issue before generating another large task queue.
+
+## Requirement-to-test gate
+
+`delivery-config.yml` can make Feature acceptance traceability a project policy
+instead of an implicit convention:
+
+```yaml
+requirement_test_gate:
+  mode: required # required | off
+  id_prefixes: [FR, NFR, AC, SC, US]
+  allow_not_applicable: true
+```
+
+`required` is the backward-compatible default when the block is absent. The
+runtime identifies numbered requirements with the configured prefixes and
+requires each one to carry a current relevant test and evidence row before a
+Feature Review can pass. Set `allow_not_applicable: false` when every
+requirement must have a concrete test decision. This policy changes Review
+coverage only. Slice User Story identity, task mapping, acceptance walkthroughs,
+and publication grouping remain owned by Delivery Slice.
 
 Internal review boundaries and remote PR grouping are separate. The configured
 `pr_slicing` request is `off|single|auto|stacked|integration`:
@@ -340,12 +434,17 @@ merge the target into a stack branch. See the [slice command](commands/speckit.d
 and [plan template](templates/slices.md).
 
 The [handoff contract](commands/speckit.delivery.handoff.md#required-sections)
-renders a concise core with conditional details. UI evidence shows comparable
-before/after captures or explains missing evidence. Repeated Bugfix corrections
-are summarized from the original and retained continuation reports, with actual
-regression/re-review outcomes and finding identity. History is only as complete
-as the retained records; repair attempts are scope-level passes, not a lifetime
-per-Bug count or automatic correlation across delivery runs.
+renders a concise core with conditional details. A slice artifact also carries
+the User Story walkthrough and a direction check. `aligned` requires a real
+scenario observation, while `not-run` and `unavailable` keep the evidence gap
+visible. `needs-clarify` routes to requirement ownership, `needs-replan` routes
+to design or task ownership, and implementation-only gaps route through
+Converge. UI evidence shows comparable before/after captures or explains
+missing evidence. Repeated Bugfix corrections are summarized from the original
+and retained continuation reports, with actual regression/re-review outcomes
+and finding identity. History is only as complete as the retained records;
+repair attempts are scope-level passes, not a lifetime per-Bug count or
+automatic correlation across delivery runs.
 
 ## Delivery record lifecycle
 
@@ -392,6 +491,14 @@ test effectiveness. The [Reviewer contract](../review/templates/reviewer.md)
 owns snapshot, independence, coverage, and finding policy; Delivery persists its
 reports without making the reviewer a writer or a repair self-approver.
 
+The final Review includes an advisory architecture and maintainability closeout
+across the integrated change and affected consumers in every lane.
+The [Reviewer closeout contract](../review/templates/reviewer.md#architecture-and-maintainability-closeout)
+owns its checks and finding references. Evidence retains the summary with the
+source snapshot, and Handoff presents it in the selected PR template.
+Legacy reports with a missing summary show the reason under existing readiness
+rules.
+
 The [review-fix command](commands/speckit.delivery.review-fix.md) owns one repair
 pass and lane routing. Feature keeps `tasks.md` as the only execution queue and
 does not bypass Ralph's clean-worktree preflight; task repairs do not recurse into
@@ -428,6 +535,13 @@ also recomputes the actual diff against approved slice budgets; an unaccepted
 overrun is a finding, not a reason to trust the plan's budget statement.
 
 ## Outputs, configuration, and safety
+
+`speckit.delivery.doctor` can run outside a Delivery workflow with no
+`delivery_run`. Its read-only report always includes `PROJECT_READINESS` with
+separate `installed`, `configured`, and `executable` rows. Each row is
+`ready`, `blocked`, or `unverified`; an unavailable tool or remote observation
+stays `unverified` and cannot be treated as ready. A standalone check does not
+create a run or repair project configuration.
 
 Explore emits `EXPLORATION_VERDICT: ready | blocked` and
 `SCOPE_APPROVAL: pending`. Ready only permits scope review. The router/workflow

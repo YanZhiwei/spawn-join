@@ -1311,3 +1311,12 @@ Bundle 记录为 13 个组件，Codex 有 48 个 `speckit-*` Skills，OpenCode �
 核对了 10 个发布 ZIP 的 SHA-256、13 个组件、双宿主入口及受保护文件哈希。OpenCode
 继续作为默认宿主。安装命令、检查、既有工作区问题和验证边界见
 [本次安装记录](evidence/delivery-v073-upgrade.md)。
+
+## 2026-12-13 — Spec Kit Delivery v0.9.0
+
+按维护者要求经隔离 worktree 演练，通过固定 Release 将项目 Bundle 从 v0.7.3 更新到 v0.9.0，
+一并覆盖 v0.7.4–v0.8.2。10 个发布 ZIP 的大小与 SHA-256 与 Release 元数据一致；108 个扩展
+文件与 3 条 Workflow 与固定 Tag 一致；886 个受版本控制文件中 152 个受管文件更新，项目
+自有内容与 8 份 `*-config.yml` 保留，Codex/OpenCode 双宿主入口刷新并保持 OpenCode 默认。
+新增的 `skill_routes`、`method_adapters`、`requirement_test_gate` 保持缺省。安装命令、
+检查、配置保留、运行状态和未覆盖范围见[本次安装记录](evidence/delivery-v090-upgrade.md)。

@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: delivery:commands/speckit.delivery.route.md
-  version: 0.7.3
+  version: 0.9.0
 ---
 
 # Spec Kit Delivery Route
@@ -90,8 +90,10 @@ new delivery routing. They must not start a lane implicitly:
   using this map:
   - `specify`: `spec.md`.
   - `clarify`: `spec.md` and the bound clarification checklist when present.
-  - `plan`: `plan.md`; also present `research.md`, `data-model.md`,
-    `quickstart.md`, and every `contracts/*.md` that Core actually wrote.
+  - `plan`: use `approval_provenance.design.inputs` from runtime status as the
+    exact file and hash list. Follow `.specify/extensions/delivery/templates/runtime.md` for the supporting
+    design files and the Proposed ADR baseline. A missing or changed input
+    requires a fresh presentation before asking for approval.
   - `tasks`: `tasks.md`.
   - `analyze`: the current Analyze report and its task/coverage findings, plus
     the checklist when present; read `tasks.md` for the actual queue mapping and
@@ -152,6 +154,15 @@ provisional, proportional lane; confirm or change it after investigation:
 Before mutation, announce the lane, durable records, Spec artifact policy,
 integration capability, and verification entry points.
 
+Read the Browser observation and screenshots section of
+`.specify/extensions/delivery/templates/skill-execution.md`. Decide whether to
+bring up browser evidence during the current lane's request, Clarify, or
+assessment discussion. Use the user's actual choice for this run's
+`with_observe` and `capture_screenshots` inputs when starting a direct
+workflow. In a shared session, keep the choice with the current run's request
+and pass it to the closeout below. An optional evidence choice is independent
+of the existing continue or approval decision.
+
 ## Artifact language
 
 Read `.specify/extensions/delivery/templates/language.md` in full. Resolve and
@@ -190,6 +201,8 @@ as the installed lane Workflow. Once Core emits the real Feature path, bind that
 path; never derive or relocate the run from it. Prefer running the installed
 Workflow when the host supports it; inline orchestration has the same machine
 guards and may not replace them with prose verdicts.
+Stop immediately when Doctor reports `blocked` or omits its verdict. Use the
+Doctor admission contract in `.specify/extensions/delivery/templates/runtime.md` before any downstream work.
 
 An older installation or a legacy run without original state/receipts must be
 reported before execution with its concrete upgrade/recovery action. Version
@@ -254,6 +267,11 @@ scope/design, and ask one explicit continue/revise question. Stop and wait for
 the actual reply before starting the next stage. A revision reopens that stage
 and every downstream gate whose inputs changed.
 
+Feature Workflows capture each stage-review command and immediately require one
+complete `STAGE_REVIEW: pending` result before presenting the reading gate.
+`STAGE_REVIEW: blocked`, a missing result, or truncated output stops the
+Workflow. The gate choice cannot override that machine blocker.
+
 These are mandatory **reading reviews**, not new Delivery approvals. The three
 formal gates remain scope (before Specify), design (after Plan), and
 execution/slice (after Analyze). A stage review confirms that the user has seen
@@ -267,9 +285,9 @@ The stage reviews are:
 - **Clarify:** final `spec.md` plus the checklist when present; this is the
   requirements reading review, not a Delivery approval. Do not record a spec
   approval; the next formal gate is design after Plan.
-- **Plan:** `plan.md` and the actual research/data-model/contracts/quickstart
-  files; the existing plan gate then approves the design, not this presentation
-  alone.
+- **Plan:** after Decision Propose establishes the baseline, prepare the design
+  inputs file and call `present --name design` as defined in `.specify/extensions/delivery/templates/runtime.md`.
+  Show those exact files, then record the actual design choice with `decide`.
 - **Tasks:** `tasks.md`; confirm the queue and test/verification coverage before
   Slice.
 - **Analyze:** the current Analyze report and queue coverage; the existing
@@ -397,6 +415,12 @@ After ADR finalization, decision checks, or other post-review mutations, invoke
 complete pass instead of repeating the same review. Do not hide ADR/spec/source
 changes as bookkeeping or reset the repair budget. Evidence/handoff cannot
 proceed on stale, blocked, or incomplete review.
+
+Before Evidence, a shared-session run invokes `speckit.delivery.skill` with
+`purpose=observe` only when the user selected browser verification. Pass the
+named scenario, current run, lane, `capture_screenshots`, and the canonical
+observation directory. Follow the shared screenshot policy and pass the
+choice and observation directory to Evidence.
 
 ## Outcome and retirement
 

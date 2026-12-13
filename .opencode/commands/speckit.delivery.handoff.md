@@ -51,6 +51,24 @@ missing or partial history. A current native Review pass is not evidence that an
 unrecorded AI round happened, and an AI round is not a substitute for native
 Review, Quality, Standards, or human approval.
 
+Carry the current final Review's advisory `architecture_maintainability`
+summary from the same Evidence snapshot into the selected template's
+architecture/maintainability section, Verification, or Review focus.
+Follow the closeout contract owned by
+`.specify/extensions/review/templates/reviewer.md`. Preserve the reviewed
+identity, material changes, dispositions, native finding IDs, and safe evidence
+references. Include supported suggestions and any recorded destinations.
+Present a legacy report's missing summary as unavailable with its reason.
+The existing Review and Handoff rules govern readiness.
+
+When Evidence contains the optional observe companion result, carry its
+`observed`/`not-run`/`unavailable` status, scenario, fixed Skill route,
+artifact paths/digests, screenshot status, and limitations into the selected
+template's UI/manual flow or Verification section. Use the captures verified
+for that scenario and choice in Evidence. Keep a text-only observation valid
+on its own. Observation supplements native Review, Quality, Standards, and
+acceptance traceability.
+
 ## Template resolution
 
 Use the first applicable source, and never mix sections from two:
@@ -100,11 +118,14 @@ lists several, return to Delivery Slice to reconcile the plan and renew its
 approval before rendering any affected body.
 
 - `slice=<id>`: render the approved internal layer/review artifact. State its
-  goal, base branch, dependencies, reviewed task range, "not in this layer"
-  deferrals, classification/probe evidence, flag or migration behavior, merge
-  method, publication group, and rollback. Include the stack map when available.
-  Under `Publication mode: single`, this artifact is an internal boundary
-  summary; it is not a separate PR request.
+  User Story ID(s) from `spec.md`, story statement, real entry point,
+  demonstration setup, ordered acceptance walkthrough, expected observable
+  result, actual observed result when evidence exists, base branch, dependencies,
+  reviewed task range, "not in this layer" deferrals, classification/probe
+  evidence, flag or migration behavior, merge method, publication group, and
+  rollback. Include the stack map when available. Under `Publication mode:
+  single`, this artifact is an internal boundary summary; it is not a separate
+  PR request.
 - `mode=rollup`: render the approved integration-to-target publication group
   only when the plan contains a `rollup` group. List every mapped slice and its
   review evidence, aggregate CI/review evidence,
@@ -159,6 +180,19 @@ Always include:
   verdict or its snapshot/coverage contract.
 - **Review focus**, **rollback**, and a short **submission checklist**.
 
+When the body will be used by a downstream CI template, keep these literal
+machine fields at the top of the body and bind them to the same run:
+
+```text
+Delivery-Run: <delivery_run>
+Delivery-Lane: <lane>
+Delivery-Reviewed-Head: <reviewed_head>
+Delivery-Evidence: .specify/delivery/<delivery_run>/evidence.md
+```
+
+Do not fill a field from a different run, a later merge commit, or an
+unverified tracker observation.
+
 Include these sections only when applicable:
 
 - **Bugfix**: reproduction, root cause, regression coverage, and the repair
@@ -167,13 +201,23 @@ Include these sections only when applicable:
   invariant, design change, ADR links, and a Mermaid/committed SVG when useful.
 - **Slice / Stack**: approved layer goal, base/dependencies, merge order,
   deferrals, and rollback.
+- **User Story / Direction check** for a slice artifact: the existing `US#`
+  identity, user-facing entry, demonstration setup, acceptance walkthrough,
+  expected result, observed result, and an advisory `Direction check` of
+  `not-run`, `aligned`, `needs-clarify`, or `needs-replan`. Use `aligned` only
+  when a real scenario was exercised against the reviewed revision. Green
+  automated tests alone do not establish this status. Route `needs-clarify`
+  through Clarify or Scope, `needs-replan` through Plan/ADR or Tasks, and
+  implementation-only gaps through Converge.
 - **Rollup**: mapped slices, aggregate evidence, final merge method, and
   whole-feature rollback.
-- **UI/manual flow**: reproducible manual steps and before/after screenshots or
-  recordings of comparable scenarios, inputs, and environments. Label the code
-  revision for each capture, plus accessibility/platform notes. For a new screen
-  with no prior state or an unavailable capture, disclose the missing comparison
-  and reason; never generate or fabricate validation images.
+- **UI/manual flow** supports reproducible steps and actual results. When visual
+  evidence was selected and is available, include the verified captures.
+  Present before/after screenshots or recordings only when both capture states
+  have comparable scenarios, inputs, and environments. Label each revision and
+  relevant accessibility/platform details. For a requested comparison with no
+  prior screen or available capture, disclose the reason. Generate no captures
+  during Handoff.
 - **Documentation/release/migration**: source/generated docs, release notes,
   migration, recovery, and rollback details.
 

@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: delivery:commands/speckit.delivery.close.md
-  version: 0.7.3
+  version: 0.9.0
 ---
 
 # Delivery Close

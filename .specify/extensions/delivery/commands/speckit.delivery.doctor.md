@@ -16,6 +16,25 @@ invocation without `delivery_run` may inspect project-wide installation and
 policy, but returns its findings inline and must not infer an active Feature or
 create a run record. A missing run in a direct workflow is a recovery blocker.
 
+## Standalone project readiness
+
+When `delivery_run` is omitted, treat the command as an independent project
+readiness check. Keep the three dimensions separate and report each one even
+when an earlier dimension is blocked.
+
+- **installed** means the required extension, workflow, template, script, and
+  host entry files are present at the expected paths and match their manifests.
+- **configured** means the project-local Delivery, Ralph, Quality, Git, and
+  Constitution settings exist, are valid, and agree with the selected lane.
+- **executable** means the required Python, Git, Spec Kit, host command, and
+  configured quality commands can be invoked as written. A readable file or a
+  successful static check is not execution evidence.
+
+Use `ready`, `blocked`, or `unverified` for each dimension. `unverified` keeps
+an unavailable tool or remote observation visible and cannot be promoted to
+`ready`. Standalone checks are read-only, do not create a run, and do not
+silently repair configuration.
+
 The canonical run artifacts remain at the run root, including
 `exploration.md`, `slices.md`, `decision-context.md`, `code-context.md`,
 `simplifications.md`, and `evidence.md`. Per-run operational state and command
@@ -168,6 +187,20 @@ skill for the builtin default. Record phase/provider and either `skill-verified`
 `builtin-fallback`, or `blocked` with concrete remediation. A missing optional
 method map is not a gap.
 
+Validate `skill_routes` when present. The valid keys are `implement`, `test`,
+`simplify`, and `observe`; an absent key uses `provider: builtin`, while an
+unknown key is invalid. For `provider: skill`, require a project-relative or
+absolute `entrypoint`, `origin`, immutable `revision`, a non-empty resources
+list, and one lowercase SHA-256 digest for every unique local resource. Verify
+the exact local bytes before reporting `skill-verified`. A `provider: builtin`
+entry must not claim external resources. The shipped Delivery template binds
+all four routes to fixed revisions with `fallback: block`, so a missing or
+changed bundled resource is a current setup blocker. Clean Bundle installation
+must provide the recorded bytes under
+`.specify/extensions/delivery/templates/skill-resources/`. Never fetch or
+install a Skill during Doctor. Record each route as `skill-verified`, `blocked`,
+or `builtin` with its concrete remediation.
+
 CodeGraph, network access, and GitHub credentials are investigation capabilities,
 not unconditional installation prerequisites. Exploration reports fallback or
 research limitations and whether they block the actual scope decision.
@@ -178,6 +211,17 @@ owner and credible mechanism. Mechanical rules belong to Quality; semantic
 rules such as DRY, ownership, and architecture must name Standards Review,
 Simplify, or ADR as their owner. A rule with no mechanism is a governance gap,
 not a passing rule.
+
+Validate `requirement_test_gate` when present in
+`.specify/extensions/delivery/delivery-config.yml`. Accept only `mode:
+required|off`, a nonempty unique `id_prefixes` list, and a boolean
+`allow_not_applicable`. In `required` mode, Feature Review must map every
+identified requirement ID to a current relevant test and evidence row. When
+`allow_not_applicable` is false, a requirement cannot pass with a
+`not-applicable` test decision. A missing block keeps the shipped `required`
+defaults for backward compatibility. This gate governs requirement/test
+coverage only and must not alter Slice User Story identity, task mapping,
+acceptance walkthroughs, or publication grouping.
 
 For Feature readiness, verify the project has reachable agent instructions and
 a substantive Core Constitution at `.specify/memory/constitution.md`. A stock
@@ -190,11 +234,15 @@ For standalone setup verification, check that `git rev-parse --verify HEAD`
 succeeds. Report a missing baseline commit as a setup blocker for starting a
 delivery run.
 
-For projects using the SD-managed `.gitignore` block, run
+For projects using the SD-managed Git policy, run
 `.specify/extensions/delivery/scripts/delivery_git_policy.py check
 --artifact-policy <configured policy>` using the verified Python invocation.
 Pass the exact `--feature-dir` and `--delivery-run` when known. The helper
-checks the Core Feature binding when present and no override is supplied.
+checks the Core Feature binding when present and no override is supplied, and
+verifies the byte-preserving `.gitattributes` rule for installed Skill
+resources. A missing or changed rule is a setup blocker because Git
+line-ending conversion can invalidate fixed resource digests on another
+checkout.
 Also inspect effective Git tracking and ignore status for applicable planning
 paths, workspace records, the configured ADR roots, and `evidence.md`. For
 existing projects accept compatible project-owned rules, including the
@@ -229,6 +277,14 @@ RUN_ROOT: <.specify/delivery/<id>/ or inline>
 RUNTIME_ROOT: <.specify/delivery/<id>/runtime/ or not-applicable>
 PHASE: <runtime phase or unknown>
 INTEGRATION: <active integration>
+PROJECT_READINESS:
+- installed: ready | blocked | unverified — <required files and manifest evidence>
+- configured: ready | blocked | unverified — <project policy and configuration evidence>
+- executable: ready | blocked | unverified — <invoked tools and command evidence>
+REQUIREMENT_TEST_GATE:
+- mode: required | off — <configuration evidence>
+- id_prefixes: <prefix list>
+- allow_not_applicable: true | false
 COMPONENTS:
 - <component>: installed | missing | stale — <evidence>
 WORKFLOWS:
@@ -240,6 +296,8 @@ SLICE_POLICY:
 - gate: <present|missing>; merge: <slice/final/sync>
 METHOD_ADAPTERS:
 - <design|diagnose|review>: builtin | skill-verified | builtin-fallback | blocked — <origin/revision/entrypoint, resource status, fallback reason>
+SKILL_ROUTES:
+- <implement|test|simplify|observe>: builtin | skill-verified | fallback | blocked — <origin/revision/entrypoint, resource status, fallback reason>
 CURRENT_RUN_BLOCKERS:
 - <id or none>: <remediation>
 UNRELATED_RUN_MAINTENANCE:
@@ -249,6 +307,10 @@ BLOCKERS:
 RECORDS:
 - <current run and optional maintenance summaries>: active | delivered | abandoned | superseded | unverified — <evidence>
 ```
+
+Return exactly one `SD_DOCTOR_VERDICT` line as plain text in the final report.
+Direct Workflows capture this result and check it before dispatching the next
+step, as defined in `templates/runtime.md`.
 
 `SD_DOCTOR_VERDICT` is blocked by installation/global policy or current-run
 blockers only; unrelated-run maintenance findings do not change it. Do not edit
