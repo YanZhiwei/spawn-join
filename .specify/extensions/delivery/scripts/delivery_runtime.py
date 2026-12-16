@@ -41,6 +41,18 @@ DIMENSIONS = {
     "requirements", "code_quality", "architecture", "correctness",
     "security_compatibility", "test_effectiveness",
 }
+GOVERNANCE_AUTHORITIES = {
+    "agents", "constitution", "adr", "quality-policy",
+    "plan-architecture", "project-policy",
+}
+GOVERNANCE_ASSESSMENTS = {
+    "compliant", "violation", "exception-approved",
+    "not-applicable", "unavailable",
+}
+GOVERNANCE_TRACEABILITY_KEYS = {
+    "source", "authority", "clause", "requirement", "dimension",
+    "applies_to", "assessment", "evidence", "finding_ids", "note",
+}
 VERDICTS = {
     "quality": {"pass", "blocked"},
     "standards": {"pass", "blocked", "incomplete"},
@@ -53,6 +65,7 @@ VERDICTS = {
     "checkpoint": {"pass", "blocked"},
 }
 TERMINAL = {"delivered", "abandoned", "superseded"}
+TASK_CLOSURE_MODES = {"per-task", "batch"}
 TASK = re.compile(r"^\s*-\s*\[([ xX])\]\s+(T\d+)\b", re.MULTILINE)
 CHECKBOX = re.compile(
     r"^(?P<prefix>\s*(?:[-*+]\s+|\d+[.)]\s+))\[(?P<mark>[ xX])\](?P<suffix>.*?)(?P<newline>\r?\n)?$"
@@ -414,6 +427,8 @@ class Runtime:
             raise ProtocolError("Checkpoint lane/worktree mismatch; inspect the original run binding.")
         if state.get("phase") not in PHASES:
             raise ProtocolError("Checkpoint phase is invalid; recover the original owner transition instead of skipping it.")
+        if "task_closure_mode" in state and state["task_closure_mode"] not in TASK_CLOSURE_MODES:
+            raise ProtocolError("Checkpoint task closure mode must be per-task or batch; recover the original run.")
         if "terminal_status" in state and (
             not isinstance(state["terminal_status"], str) or state["terminal_status"] not in TERMINAL
         ):
@@ -580,6 +595,9 @@ class Runtime:
     def task_start(self, task: str, branch: str, inputs: list[str]) -> dict[str, Any]:
         return self._component("tasks").TaskClosure(self, ProtocolError).start(task, branch, inputs)
 
+    def task_implement(self, task: str, commit: str) -> dict[str, Any]:
+        return self._component("tasks").TaskClosure(self, ProtocolError).implement(task, commit)
+
     def task_gate(self, task: str, file: str | None = None) -> dict[str, Any]:
         return self._component("tasks").TaskClosure(self, ProtocolError).gate(task, file)
 
@@ -589,12 +607,28 @@ class Runtime:
     def audit_task_closure(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
         return self._component("tasks").TaskClosure(self, ProtocolError).audit(state)
 
-    def close_record(self, outcome: str, verified: bool, pr: str | None, file: str | None) -> dict[str, Any]:
+    def audit_task_implementation(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._component("tasks").TaskClosure(self, ProtocolError).audit_implementation(state)
+
+    def batch_gate(self, operation_id: str | None = None) -> dict[str, Any]:
+        return self._component("tasks").TaskClosure(self, ProtocolError).batch_gate(operation_id)
+
+    def close_record(
+        self,
+        outcome: str,
+        verified: bool,
+        pr: str | None,
+        file: str | None,
+        adr_sync: str = "not-applicable",
+        adr_refs: list[str] | None = None,
+    ) -> dict[str, Any]:
         # The Close companion validates everything and writes Evidence first;
         # only after that succeeds may the coordinator refresh its hash-bound
         # observation. A failed validation therefore cannot advance state.
         try:
-            result = self._component("outcome").close_record(self, outcome, verified, pr, file)
+            result = self._component("outcome").close_record(
+                self, outcome, verified, pr, file, adr_sync, adr_refs
+            )
         except ValueError as exc:
             raise ProtocolError(str(exc)) from exc
         state = self.load()
@@ -777,6 +811,48 @@ class Runtime:
                 raise ProtocolError(f"{field} must be an unquoted integer scalar from 1 through 3; fix the project configuration.")
             output[kind] = int(value)
         return output
+
+    def task_closure_mode(self) -> str:
+        """Read the configured Feature closure mode; legacy missing keys stay per-task."""
+
+        path = self.inside(".specify/extensions/delivery/delivery-config.yml")
+        if path.is_symlink():
+            raise ProtocolError("Delivery configuration must be a regular file before applying task_closure_mode.")
+        if not path.is_file():
+            return "per-task"
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            raise ProtocolError(f"Cannot read delivery configuration; fix it before continuing: {exc}") from exc
+        values: list[str] = []
+        for raw_line in lines:
+            line = raw_line.split("#", 1)[0].rstrip()
+            if not line.strip():
+                continue
+            match = re.match(r"^task_closure_mode\s*:\s*(.*?)\s*$", line)
+            if match:
+                values.append(match[1])
+                continue
+            if re.search(r"(?:^|[-{,\[\"'])\s*task_closure_mode\s*:", line):
+                raise ProtocolError(
+                    "task_closure_mode must use a top-level unquoted block scalar: batch or per-task."
+                )
+        if not values:
+            return "per-task"
+        if len(values) > 1:
+            raise ProtocolError("Duplicate task_closure_mode; select one mode for the run.")
+        value = values[0]
+        if value not in TASK_CLOSURE_MODES:
+            raise ProtocolError(
+                "task_closure_mode must be an unquoted scalar: batch or per-task."
+            )
+        return value
+
+    def closure_mode(self, state: dict[str, Any]) -> str:
+        mode = state.get("task_closure_mode", "per-task")
+        if mode not in TASK_CLOSURE_MODES:
+            raise ProtocolError("Task closure mode must be per-task or batch; recover the original run.")
+        return mode
 
     def requirement_test_gate(self) -> dict[str, Any]:
         """Read the project-configured Feature requirement/test gate.
@@ -1194,6 +1270,7 @@ class Runtime:
             if state["lane"] != lane or state.get("bug_slug") != bug_slug:
                 raise ProtocolError("Run identity already exists with another lane/bug mapping; resume the original run.")
             self.limits()
+            self.closure_mode(state)
             self._operation_store(state, operation_id, "init", request, state)
             if operation_id is not None:
                 self.save(state)
@@ -1208,6 +1285,7 @@ class Runtime:
         state = {
             "schema_version": SCHEMA, "delivery_run": self.run, "lane": lane,
             "root": str(self.root), "bug_slug": bug_slug, "phase": "intake",
+            "task_closure_mode": self.task_closure_mode() if lane == "feature" else "per-task",
             "started_head": head, "revision": 0, "bindings": {}, "stages": {},
             "pending": {}, "attempts": {}, "approvals": {}, "operations": {},
             "telemetry": self._new_telemetry(),
@@ -1457,7 +1535,8 @@ class Runtime:
         names.update(value for key, value in state["bindings"].items() if key != "inputs")
         names.update(state["bindings"].get("inputs", []))
         names.update((
-            ".specify/memory/constitution.md", ".specify/extensions/delivery/delivery-config.yml",
+            "AGENTS.md", ".specify/memory/constitution.md",
+            ".specify/extensions/delivery/delivery-config.yml",
             ".specify/extensions/quality/quality-config.yml",
         ))
         if (self.root / ADR_REVIEW_POLICY).exists():
@@ -1914,7 +1993,15 @@ class Runtime:
             self._planning_manifest(state, manifest_ref)
             if result.get("verdict") == "pass":
                 self._validate_checkpoint_association(result.get("checkpoint_association"), state)
-        self.validate_data(state, stage, result, pending, dynamic=dynamic, structural_only=not dynamic)
+        self.validate_data(
+            state,
+            stage,
+            result,
+            pending,
+            dynamic=dynamic,
+            structural_only=not dynamic,
+            require_governance=not stored and dynamic,
+        )
         self.references_current(result)
 
     def _dependency_receipt(self, result: dict[str, Any]) -> dict[str, Any]:
@@ -2451,6 +2538,90 @@ class Runtime:
         )
         return {match.upper().replace("_", "-") for match in pattern.findall(text)}
 
+    def _validate_governance_traceability(
+        self,
+        data: dict[str, Any],
+        *,
+        verdict: str,
+        findings: dict[str, dict[str, Any]],
+        required: bool,
+    ) -> None:
+        rows = data.get("governance_traceability")
+        if rows is None:
+            if required:
+                raise ProtocolError(
+                    "New Review results need governance_traceability covering applicable "
+                    "AGENTS.md, Constitution, policy, ADR, and Plan constraints."
+                )
+            return
+        if not isinstance(rows, list) or not rows:
+            raise ProtocolError(
+                "Review governance_traceability must be a nonempty row list."
+            )
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != GOVERNANCE_TRACEABILITY_KEYS:
+                raise ProtocolError(
+                    "Every governance_traceability row must contain source, authority, "
+                    "clause, requirement, dimension, applies_to, assessment, evidence, "
+                    "finding_ids, and note."
+                )
+            for field in (
+                "source", "authority", "clause", "requirement", "dimension",
+                "assessment", "note",
+            ):
+                if not isinstance(row[field], str) or not row[field].strip():
+                    raise ProtocolError(
+                        f"Governance traceability field {field} must be a nonempty string."
+                    )
+            if row["authority"] not in GOVERNANCE_AUTHORITIES:
+                raise ProtocolError("Governance traceability authority is unknown.")
+            if row["dimension"] not in DIMENSIONS:
+                raise ProtocolError("Governance traceability dimension is unknown.")
+            if row["assessment"] not in GOVERNANCE_ASSESSMENTS:
+                raise ProtocolError("Governance traceability assessment is unknown.")
+            for field in ("applies_to", "evidence", "finding_ids"):
+                if not isinstance(row[field], list) or any(
+                    not isinstance(item, str) or not item.strip()
+                    for item in row[field]
+                ):
+                    raise ProtocolError(
+                        f"Governance traceability {field} must be a list of nonempty strings."
+                    )
+            if not row["applies_to"]:
+                raise ProtocolError(
+                    "Every governance_traceability row needs at least one affected path or surface."
+                )
+            if row["assessment"] != "unavailable" and not row["evidence"]:
+                raise ProtocolError(
+                    "Governance traceability needs concrete evidence for "
+                    f"{row['assessment']} rows."
+                )
+            for finding_id in row["finding_ids"]:
+                if finding_id not in findings:
+                    raise ProtocolError(
+                        f"Governance traceability references unknown finding {finding_id}."
+                    )
+            dimension = data["dimensions"][row["dimension"]]
+            if row["assessment"] == "violation":
+                unresolved_blocking = any(
+                    findings[finding_id].get("blocking") is True
+                    and findings[finding_id].get("status") in {"open", "fixed-pending-review"}
+                    for finding_id in row["finding_ids"]
+                )
+                if not unresolved_blocking:
+                    raise ProtocolError(
+                        "A governance violation needs an unresolved blocking native finding."
+                    )
+                if verdict != "blocked" or dimension != "blocked":
+                    raise ProtocolError(
+                        "A governance violation requires a blocked named dimension and overall Review."
+                    )
+            elif row["assessment"] == "unavailable":
+                if verdict == "pass" or dimension == "pass":
+                    raise ProtocolError(
+                        "Unavailable governance evidence prevents pass in its dimension and overall Review."
+                    )
+
     def _validate_acceptance_traceability(
         self,
         state: dict[str, Any],
@@ -2573,6 +2744,7 @@ class Runtime:
         *,
         dynamic: bool = True,
         structural_only: bool = False,
+        require_governance: bool = False,
     ) -> None:
         data = result.get("data")
         verdict = result.get("verdict")
@@ -2674,6 +2846,12 @@ class Runtime:
                 raise ProtocolError("Record actual review independence.")
             if independence == "accepted-self-review":
                 self.reference(data.get("acceptance"))
+            self._validate_governance_traceability(
+                data,
+                verdict=verdict,
+                findings=known,
+                required=require_governance,
+            )
             self._validate_adr_review(result, pending, dynamic=dynamic, stored="input_snapshot" in result)
             if verdict == "pass":
                 if independence == "self-review" or any(value != "pass" for value in dimensions.values()):
@@ -2734,7 +2912,10 @@ class Runtime:
                         raise ProtocolError("Converged must leave tasks.md byte-equivalent.")
                     if any(mark == " " for mark, _ in TASK.findall(before_text)):
                         raise ProtocolError("Converged requires zero unchecked bound Tasks; run Ralph before convergence can close.")
-                    self.audit_task_closure(state)
+                    if self.closure_mode(state) == "batch":
+                        self.audit_task_implementation(state)
+                    else:
+                        self.audit_task_closure(state)
         if stage == "clarify" and type(data.get("needs_approval")) is not bool:
             raise ProtocolError("Clarify must explicitly identify a real approval decision.")
         if stage == "simplify":
@@ -3385,6 +3566,8 @@ class Runtime:
             self.save(state)
         elif kind == "task-closure":
             return {"required": kind, "ready": True, **self.audit_task_closure(state)}
+        elif kind == "task-implementation":
+            return {"required": kind, "ready": True, **self.audit_task_implementation(state)}
         elif kind == "evidence":
             if state["lane"] == "feature":
                 self.audit_task_closure(state)
@@ -3506,8 +3689,13 @@ class Runtime:
         return evidence
 
     def slice_record(self, file: str) -> dict[str, Any]:
-        if self.load()["lane"] != "feature":
+        state = self.load()
+        if state["lane"] != "feature":
             raise ProtocolError("Only Feature execution records slice boundary checks.")
+        if self.closure_mode(state) == "batch":
+            raise ProtocolError(
+                "Batch closure defers slice verification to final outgoing checks and batch-gate; do not record per-slice receipts."
+            )
         candidate = self.inside(file)
         if not candidate.is_relative_to(self.local):
             raise ProtocolError("A slice receipt candidate must be a JSON file under this run's runtime directory.")
@@ -3531,7 +3719,11 @@ class Runtime:
         return {"path": self.relative(path), "slice": name, "status": receipt["status"]}
 
     def slice_check(self, names: list[str]) -> dict[str, Any]:
-        self.load()
+        state = self.load()
+        if state["lane"] == "feature" and self.closure_mode(state) == "batch":
+            raise ProtocolError(
+                "Batch closure defers slice verification to final outgoing checks and batch-gate; do not check per-slice receipts."
+            )
         if not names or len(names) != len(set(names)):
             raise ProtocolError("Supply the exact approved slice IDs once each using --input.")
         path = self.inside(self.directory / "slice-verdicts.yml")
@@ -3941,13 +4133,17 @@ class Runtime:
             next_action = "Recover the pending owner result or explicitly resume its unchanged input ticket."
         elif pending_tasks:
             task = pending_tasks[0]
-            next_action = f"Recover task {task['task']} ({task['status']}) on {task['branch']}; retain its original HEAD/owner receipts and use task-record for an already-created closure commit."
+            if task.get("mode") == "batch":
+                next_action = f"Recover task {task['task']} ({task['status']}) on {task['branch']}; retain its original task-start HEAD and commit with task-implement."
+            else:
+                next_action = f"Recover task {task['task']} ({task['status']}) on {task['branch']}; retain its original HEAD/owner receipts and use task-record for an already-created closure commit."
         elif status == "handoff-ready":
             next_action = "Await separately authorized publication and the observed PR outcome, then close this run."
         else:
             next_action = f"Continue the {phase} owner using this run's bindings and recorded decisions."
         return {
             "schema_version": SCHEMA, "delivery_run": self.run, "lane": state["lane"],
+            "task_closure_mode": self.closure_mode(state),
             "phase": phase, "status": status, "bindings": state["bindings"],
             "approvals": {key: value["choice"] for key, value in state["approvals"].items()},
             "approval_provenance": {
@@ -3971,7 +4167,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("operation", choices=(
         "init", "bind", "phase", "begin", "record", "owner-result", "needs", "require",
         "reserve", "complete", "present", "decide", "status", "resume", "active", "outcome",
-        "task-start", "task-gate", "task-record", "verify-publication", "close-record",
+        "task-start", "task-implement", "task-gate", "task-record", "batch-gate",
+        "verify-publication", "close-record",
         "slice-record", "slice-check", "handoff-check", "dispatch-review-fix",
         "export", "import", "metrics",
     ))
@@ -4009,6 +4206,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--outcome", choices=("merged", "closed", "superseded", "unverified"))
     parser.add_argument("--verified", action="store_true")
     parser.add_argument("--pr")
+    parser.add_argument("--adr-sync", choices=("synced", "pending", "not-applicable"), default="not-applicable",
+                        help="state of the run's architecture decisions written to the Evidence current block")
+    parser.add_argument("--adr-ref", action="append", default=[],
+                        help="project-relative ADR record referenced by the run; repeat per decision")
     parser.add_argument("--base", help="observed PR base commit for final publication verification")
     parser.add_argument("--head", help="observed PR source commit for final publication verification")
     parser.add_argument("--reviewed-head", help="historical commit supplied by the approved Review/Handoff")
@@ -4064,7 +4265,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ProtocolError("active discovers runs without --run; use status --run <id> for one known run.")
             runtime = Runtime(args.root, args.run)
             operation = args.operation
-            mutation_operations = {"init", "bind", "phase", "begin", "record", "owner-result", "reserve", "complete", "present", "decide", "import"}
+            mutation_operations = {"init", "bind", "phase", "begin", "record", "owner-result", "reserve", "complete", "present", "decide", "import", "batch-gate"}
             if args.workflow_run and args.operation_id:
                 raise ProtocolError("Use either --workflow-run for engine occurrence journaling or an explicit --operation-id, not both.")
             operation_id = args.operation_id
@@ -4134,13 +4335,19 @@ def main(argv: list[str] | None = None) -> int:
             elif operation == "verify-publication":
                 result = runtime.verify_publication(args.lane, args.base, args.head, args.reviewed_head)
             elif operation == "close-record":
-                result = runtime.close_record(args.outcome, args.verified, args.pr, args.file)
+                result = runtime.close_record(
+                    args.outcome, args.verified, args.pr, args.file, args.adr_sync, args.adr_ref
+                )
             elif operation == "task-start":
                 result = runtime.task_start(args.task, args.branch, args.input)
+            elif operation == "task-implement":
+                result = runtime.task_implement(args.task, args.commit)
             elif operation == "task-gate":
                 result = runtime.task_gate(args.task, args.file)
             elif operation == "task-record":
                 result = runtime.task_record(args.task, args.commit)
+            elif operation == "batch-gate":
+                result = runtime.batch_gate(operation_id)
             elif operation == "slice-record":
                 if not args.file:
                     raise ProtocolError("slice-record requires --file with the native JSON receipt candidate.")

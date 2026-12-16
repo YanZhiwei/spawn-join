@@ -30,7 +30,7 @@
 ## Decision
 
 - 使用满足 Bundle 最低要求的 Specify CLI（本次现场为 1.5.0，Bundle 最低要求 1.2.3），
-  使用 v0.9.0 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.5.0 实际安装随包补丁 1.0.2，
+  使用 v0.10.1 发布 Catalog；Bug 按 Bundle pin 为 1.0.1，CLI 1.5.0 实际安装随包补丁 1.0.2，
   Bundle 记录同时保留请求 pin 与实际版本。
 - 交付组件由 Bundle 管理，当前固定版本见[安装说明](../../development/spec-kit-delivery.md#固定版本与实际安装方式)。
   逐组件 v0.1.0 仅保留为历史 bootstrap 记录。
@@ -74,10 +74,12 @@ Close outcome 的历史 head/merge proof 和内部 slice/远端 publication grou
 v0.7.0 增加引导安装脚本，不改变组件、Workflow、配置键或 runtime schema。v0.8.0 增加
 `skill_routes` 与随包固定的成熟 Skill 资源、可选 observe 和 Review 架构小结，v0.8.1
 增加 Run export/import、稳定 `metrics` 与 `verify-publication`，v0.8.2 增加公开发布验收
-与原子导入；v0.9.0 增加 Doctor 的三类就绪报告、`requirement_test_gate` 和运行指标扩展。
-这些键均可选，缺少时保持 `builtin` 路由与 `required` 覆盖门，不改变项目交付行为。不得用修改发布
-文件或降级全局 CLI 掩盖未来漂移。升级 Release 或改变宿主时重新执行隔离验证。用户级旧入口
-保留供其他项目使用，本项目使用 Bundle 管理的项目级命令。
+与原子导入；v0.9.0 增加 Doctor 的三类就绪报告、`requirement_test_gate` 和运行指标扩展；
+v0.10.1 为 Feature 增加 `task_closure_mode` 的 `batch`/`per-task` 模式、实现提交审计和当前
+候选闭环检查。新项目默认 `batch`，未配置该键的已有项目继续 `per-task`，本项目因此保持
+既有逐任务闭环。这些键均可选，缺少时保持 `builtin` 路由与 `required` 覆盖门，不改变项目
+交付行为。不得用修改发布文件或降级全局 CLI 掩盖未来漂移。升级 Release 或改变宿主时重新
+执行隔离验证。用户级旧入口保留供其他项目使用，本项目使用 Bundle 管理的项目级命令。
 
 ## Verification and implementation status
 
@@ -155,6 +157,15 @@ v0.9.0 经同一提交的隔离 worktree 演练后，通过正式 Release 的 Bu
 Codex 为 49 个 `speckit-*` Skills；运行状态输出与升级前相同。详情见
 [v0.9.0 evidence](../../../harness/evidence/delivery-v090-upgrade.md)。
 
+v0.10.1 经同一提交的隔离 worktree 演练后，通过正式 Release 的 Bundle 更新路径安装；
+10 个发布资产的大小与 SHA-256 与 Release 元数据一致，Bundle 为 0.10.1、13 个组件，
+九个发布扩展的 120 个文件与 ZIP 逐字节相同、三条 Workflow 与固定 Tag 逐字节一致。
+安装更新 91 个受版本控制文件的内容并新增 12 个受管模板文件；8 份 `*-config.yml` 与
+`.specify/extensions.yml` 哈希不变，`auto_execute_hooks: false` 保持。OpenCode 为 49 个
+命令文件（48 个点号命令 + `sd` alias），Codex 为 49 个 `speckit-*` Skills；OpenCode
+仍为默认宿主，运行状态仅在 15 条完整状态记录上补充 `task_closure_mode: per-task`。
+详情见 [v0.10.1 evidence](../../../harness/evidence/delivery-v0101-upgrade.md)。
+
 ## Revision history
 
 - 2026-10-28：根据用户要求提出固定 Release 组件安装方案，记录 Bundle 的实际失败路径。
@@ -213,3 +224,7 @@ Codex 为 49 个 `speckit-*` Skills；运行状态输出与升级前相同。详
   `skill_routes`、`method_adapters`、`requirement_test_gate` 保持缺省，发布资产、
   逐文件一致性、受保护配置和检查结果见
   [v0.9.0 安装记录](../../../harness/evidence/delivery-v090-upgrade.md)。
+- 2026-12-16：按维护者要求经隔离 worktree 演练，从 v0.9.0 升至固定 Release v0.10.1。
+  新增的 `task_closure_mode` 在本项目缺省，已有运行继续使用 `per-task`；来源、双宿主
+  默认宿主、配置归属和授权边界不变，发布资产、逐文件一致性、受保护配置和检查结果见
+  [v0.10.1 安装记录](../../../harness/evidence/delivery-v0101-upgrade.md)。

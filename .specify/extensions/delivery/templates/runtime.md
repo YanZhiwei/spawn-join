@@ -166,8 +166,9 @@ its own commit.
 
 Ralph uses `slice-record` to write the canonical run-local `slice-verdicts.yml`
 from the native JSON candidate and `slice-check` to validate the persisted
-receipt before announcing slice readiness. Use the Ralph slice template for
-the exact arguments and staging contract. Handoff uses `handoff-check` for
+receipt before announcing slice readiness in `per-task` mode. `batch` mode
+rejects both operations and defers verification to `batch-gate`; use the Ralph
+slice template for the exact arguments and staging contract. Handoff uses `handoff-check` for
 the native PR body before emitting readiness, and `phase --name handoff`
 enforces the same byte-level validation when it binds the body to the snapshot.
 
@@ -265,7 +266,7 @@ depend on stage:
 | --- | --- | --- |
 | `quality` | `pass`, `blocked` | `checks`: array of `{command, exit_code, evidence:{path,sha256}}`; a pass requires integer zero for each check. `required_checks` must list every configured command for every applicable profile, and `tests_required` must match whether those commands include a profile `test` command. Mark test checks with `kind: test`. Original runner evidence must show positive execution, using an optional `test_report:{path,sha256}` for a separate report. An empty passing list requires `applicability: not-applicable` and a concrete policy-backed `reason`. |
 | `standards` | `pass`, `blocked`, `incomplete` | `coverage`: `complete` or `incomplete` |
-| `review` | `pass`, `blocked`, `incomplete` | `dimensions`: all six native dimension keys; `coverage`; `independence`: `independent`, `accepted-self-review`, or `self-review`; `findings`: `{id,status,blocking,evidence?}` array; `repairable`: boolean. Accepted self-review also needs an `acceptance` file reference to the actual user decision. A pass needs current passing Quality/Standards records, full coverage, all axes pass, accepted independence, and no unresolved blocker. Every previously unresolved finding must be explicitly accounted for; resolved/dismissed findings need evidence references. Feature acceptance rows follow `requirement_test_gate` in `delivery-config.yml`, which defaults to `mode: required` with the shipped ID prefixes and may set `mode: off` or disallow `not-applicable`; a required gate blocks a pass until every identified requirement has current relevant test evidence. |
+| `review` | `pass`, `blocked`, `incomplete` | `dimensions`: all six native dimension keys; `coverage`; `independence`: `independent`, `accepted-self-review`, or `self-review`; `findings`: `{id,status,blocking,evidence?}` array; `repairable`: boolean; `governance_traceability`: nonempty row list on new results. Accepted self-review also needs an `acceptance` file reference to the actual user decision. A pass needs current passing Quality/Standards records, full coverage, all axes pass, accepted independence, complete passing governance traceability, and no unresolved blocker. Every previously unresolved finding must be explicitly accounted for; resolved/dismissed findings need evidence references. Feature acceptance rows follow `requirement_test_gate` in `delivery-config.yml`, which defaults to `mode: required` with the shipped ID prefixes and may set `mode: off` or disallow `not-applicable`; a required gate blocks a pass until every identified requirement has current relevant test evidence. |
 | `converge` | `converged`, `tasks-appended`, `blocked` | `appended_tasks`: exact appended Task IDs. Only append-only changes to the bound `tasks.md` are allowed; converged leaves it byte-identical. |
 | `clarify` | `ready`, `blocked` | `needs_approval`: boolean, true only for an actual remaining/material requirements decision; the bound Spec is its only permitted non-workspace mutation |
 | `analyze` | `pass`, `blocked`, `incomplete` | `coverage`: complete/incomplete; actual blocking findings still block execution |
@@ -279,9 +280,22 @@ contract. This transport does not replace the full native report or pretend to
 verify its semantic truth. It makes completeness, identity, freshness, and the
 existing judgments executable instead of equating process success with approval.
 
+Newly recorded Reviews also include `governance_traceability`: an array of rows
+with exact keys `source`, `authority`, `clause`, `requirement`, `dimension`,
+`applies_to`, `assessment`, `evidence`, `finding_ids`, and `note`. The runtime
+checks row shape, allowed values, evidence presence, finding references, and
+verdict consistency: `violation` requires a blocked named dimension and overall
+Review plus an unresolved blocking finding; `unavailable` prevents pass in its
+dimension and overall Review; and `evidence` is required for every assessment
+other than `unavailable`. The runtime does not judge whether the Reviewer read
+or interpreted a project rule correctly. Existing stored Reports recorded
+before this field existed remain readable; when the field is present, it is
+also validated on reuse.
+
 Fingerprints include HEAD, Git-tracked and relevant untracked files (bytes and
-modes), explicitly bound ignored inputs, Constitution, Delivery config, Quality
-config, and these canonical run-root inputs when present: `exploration.md`,
+modes), explicitly bound ignored inputs, root `AGENTS.md`, applicable nested
+`AGENTS.md` when tracked/nonignored or bound, Constitution, Delivery config,
+Quality config, and these canonical run-root inputs when present: `exploration.md`,
 `slices.md`, `decision-context.md`, `code-context.md`, and `simplifications.md`.
 Only `runtime/`, `reviews/`, `receipts/`, task/slice verdict files, `evidence.md`,
 and rendered PR bodies are excluded coordinator bookkeeping. For the canonical
@@ -341,11 +355,25 @@ projects without this policy continue using the usual Review receipt.
 
 ## Task-close transport
 
-Ralph owns the task outcome and Git commit. For every SD Feature task, the
-coordinator must execute these helper operations, using the project's verified
-Python invocation. A human-readable `task-verdicts.yml` remains Ralph's native
-receipt; machine associations live only under `runtime/task-closures/<TaskID>.json`.
-They are evidence for the existing queue, never a second queue.
+Ralph owns task implementation and Git commits. For every SD Feature run,
+`delivery-config.yml` supplies `task_closure_mode: batch | per-task`. New
+projects default to `batch`; existing configurations that omit the key keep
+legacy `per-task`. Runtime `init` freezes the resolved mode in run state, and
+`status` reports `task_closure_mode`; changing configuration mid-run never
+converts existing task records. Use the project's verified Python invocation
+for every helper operation. Machine associations live only under
+`runtime/task-closures/<TaskID>.json`; they are evidence for the existing queue,
+never a second queue.
+
+`batch` defers formal verification until the complete candidate after code
+completion. `tasks.md` and per-task commits track implementation progress;
+`runtime/batch-closure.json` records the one current formal closure. `per-task`
+preserves task-scoped Quality, Standards, Review, and `task-verdicts.yml`
+before each task commit. The two modes never substitute for one another: batch
+rejects `task-gate`/`task-record` and per-slice receipts, while per-task rejects
+`task-implement` and skips `batch-gate`.
+
+### Per-task mode
 
 1. Before edits, `task-start --run <run> --task T001 --branch <approved-branch>
    --input <allowed-path> ...` requires the selected unchecked Task ID, actual
@@ -376,8 +404,58 @@ They are evidence for the existing queue, never a second queue.
    own complete, reachable, hash-valid committed association in queue order.
    Checkbox-only completion, a final outgoing-diff report, missing/tampered
    native evidence or a mismatched commit cannot replace a task receipt. The
-   Feature Workflow invokes this read-only guard after every Ralph dispatch and
-   before Evidence, independently of the agent's completion claim.
+   Feature Workflow invokes `require --kind task-implementation` after every
+   Ralph dispatch (which resolves to this closure audit in per-task mode) and
+   invokes `require --kind task-closure` before Evidence.
+
+### Batch mode
+
+1. Before edits, use the same `task-start --task T001 --branch ... --input ...`
+   contract. It records the task-start HEAD, allowed paths, and exact queue.
+2. Implement the task and run its meaningful targeted development checks. Keep
+   their actual outputs, but do not create task-scoped Quality, Standards, or
+   Review owner receipts, formal docs-refresh records, or per-task receipts.
+3. Check only the selected task box, stage allowed paths plus declared
+   task-state paths, commit with the Task ID, and verify a clean execution
+   worktree. The box means implementation complete in this mode; it is not a
+   formal closure verdict.
+4. Run `task-implement --run <run> --task T001 --commit <full-SHA>`. It verifies
+   the sole-parent commit, exact Task ID, allowed-path change set,
+   selected-checkbox-only queue transition, and clean worktree, then stores
+   `status: implemented` and the commit's tree identity. It does not approve any
+   owner stage. Repeat for every task; `task-implement` is idempotent only for
+   the original commit and never resets a failed/recovered task.
+5. Do not create per-slice receipts. At each approved slice boundary, use
+   Ralph's batch implementation transition: verify the slice's tasks are
+   `implemented` with a clean worktree, keep `single` on the ordinary branch, or
+   create/reuse the next `stacked` branch from the current implementation HEAD.
+   Batch supports linear `single`/`stacked` execution; `integration` requires
+   `per-task` unless the approved base is already one candidate checkout that
+   contains every task commit.
+6. After Ralph, `require --run <run> --kind task-implementation` confirms every
+   task box is checked, every task has a unique reachable verified
+   implementation commit, task definitions/order are append-only, and the
+   worktree is clean. It does not claim final delivery closure. The Feature
+   workflow repeats this audit at Converge closure.
+7. After code and documentation are complete, the normal Feature workflow runs
+   configured Docs Sync, package README judgment, outgoing Quality, Standards,
+   and independent Review once against the same
+   final candidate snapshot (`scope=outgoing-diff`). Existing exact-input test
+   receipts may be reused; changed candidates may not inherit stale passes.
+   Then run `batch-gate --run <run>`. In batch mode it verifies all task
+   implementations and requires current passing `outgoing-diff` Quality,
+   Standards, and Review bound to the same snapshot/tree, including Review's
+   exact Quality/Standards dependencies and native pass reports. It writes
+   `runtime/batch-closure.json` with the reviewed snapshot, tree, owner receipts,
+   and task commit set. In per-task mode the command is an explicit no-op.
+8. Before Evidence/Handoff, `require --run <run> --kind task-closure` verifies
+   the current `runtime/batch-closure.json` against the unchanged candidate and
+   all implementation records. Any relevant code, queue, policy, or requirement
+   change makes it stale: refresh affected final owners and rerun `batch-gate`;
+   do not restamp the old closure. `phase --name handoff` and `require --kind
+   evidence` run the same final audit. The later Evidence/Handoff workflow step
+   must not require or fabricate per-task `task-verdicts.yml` or
+   `slice-verdicts.yml`.
 
 A legacy run without these original task receipts needs explicit recovery from
 its original evidence. Do not fabricate task passes or import a final review as
@@ -475,6 +553,15 @@ native Close owner still verifies the configured tracker, writes durable evidenc
 and applies its exact retirement allowlist; the helper never deletes artifacts.
 `--verified` records the native owner's observed fact; it does not query a tracker
 or turn a user assertion into observed evidence.
+
+`close-record` also carries the run's decision state into the current outcome
+block. Pass `--adr-sync synced|pending|not-applicable` and one `--adr-ref
+<project-relative ADR path>` per referenced record. `synced` fails closed unless
+every named record is settled (accepted, rejected, superseded, deprecated, or
+withdrawn) and requires confirming `speckit.decision.check` first; `pending`
+records the exact acceptance follow-up; `not-applicable` is only for a run with
+no architecture decision. History outside the current block stays byte-for-byte
+unchanged.
 
 ### Final publication check
 

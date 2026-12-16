@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: quality:commands/speckit.quality.brief.md
-  version: 0.9.0
+  version: 0.10.1
 ---
 
 # Quality Brief

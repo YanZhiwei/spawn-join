@@ -1331,3 +1331,13 @@ MCP 装包探针的子进程缺 `LD_LIBRARY_PATH` 问题，已在探针的 `mcpS
 修复；同一根因导致 `agent-deepagents` 的 MCP 生命周期测试失败，改为在自托管 Linux 的
 `packages` job 使用 uv 管理的 CPython。改动范围、门禁结果、仓库外状态和未覆盖项见
 [本次验证记录](evidence/ci-self-hosted-runner.md)。
+
+## 2026-12-16 — Spec Kit Delivery v0.10.1
+
+按维护者要求经隔离 worktree 演练，通过固定 Release 将项目 Bundle 从 v0.9.0 更新到
+v0.10.1。10 个发布 ZIP 的大小与 SHA-256 与 Release 元数据一致；九个扩展的 120 个文件与
+三条 Workflow 与固定 Tag 逐字节一致；安装器更新 91 个受版本控制文件的内容并新增 12 个
+受管模板文件，项目自有内容与 8 份 `*-config.yml` 保留，Codex/OpenCode 双宿主入口刷新并
+保持 OpenCode 默认。新增的 `task_closure_mode` 在本项目未配置，已有运行继续使用
+`per-task`。安装命令、检查、配置保留、运行状态和未覆盖范围见
+[本次安装记录](evidence/delivery-v0101-upgrade.md)。
