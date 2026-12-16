@@ -7,12 +7,13 @@
 - working_directory: `D:\Repos\Github\spawn-join`
 - recorded_at: 2026-12-16
 - result: pass
-- status: pending-publication
+- status: delivered
 - environment: Windows，Specify CLI 1.5.0，Python 3.12.11，Bundle 最低 CLI 1.2.3
 
 本次是安装操作，不是 Delivery Run。通过正式发布的 Bundle 将 SpawnJoin 从 v0.9.0 升至
 v0.10.1：先在同一提交的隔离 Git worktree 演练，再更新当前工作区。`head_revision` 是安装前
-的 Git HEAD；安装后的受管文件变化与本次文档更新保存在工作区，等待单独授权的提交与 PR。
+的 Git HEAD；安装后的受管文件变化与本次文档更新已由
+[PR #142](https://github.com/YanZhiwei/spawn-join/pull/142) 合入 `main`。
 
 发布说明见 [v0.10.1 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.10.1)。
 本次新增 Feature `task_closure_mode` 的 `batch` 与 `per-task` 模式、实现提交审计和当前候选
@@ -81,5 +82,16 @@ Bundle 记录。新增受管文件为 `.specify/extensions/delivery/templates/in
   （`.specify/delivery/channel-snapshot-base-model-20261202/pull-request.md` 第 30 行引用
   缺失的 `evidence.md`），本次未修改该草稿。
 - 隔离演练使用 Git worktree，不验证用户级旧入口或其他项目。
-- 本次未提交、未推送、未创建 PR；状态为 `pending-publication`，等待维护者单独授权后完成
-  发布与结果回填。
+
+## PR、CI 与合并结果
+
+- `pull_request`: [SpawnJoin #142](https://github.com/YanZhiwei/spawn-join/pull/142)
+- `original_pr_head`: `64c9c631ca8c65711e46a497370e2a4e920eaa76`
+- `ci_run`: [Quality 49806933882](https://github.com/YanZhiwei/spawn-join/actions/runs/49806933882)，29 项作业全部通过
+- `merged_revision`: `d5508f183637b835ec3828838468bb83057dcb3a`
+- `merged_at`: `2026-12-16T14:03:48Z`
+- `observed_at`: `2026-12-16T14:04:11Z`（GitHub API 响应时间）
+
+提交、推送和创建 PR 经维护者授权；#142 已按 squash 方式合并到 `main`。合并提交的文件树与
+通过 CI 的源提交 `64c9c63` 相同，`chore/delivery-v0101-upgrade` 源分支已删除。本节随记录
+PR 回填。
