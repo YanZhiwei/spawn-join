@@ -6,12 +6,12 @@
   Codex 核心与 Delivery Skills 均已安装。Bug 扩展按 Bundle pin 为 1.0.1，CLI 1.5.0 实际安装 1.0.2。
 - OpenCode 使用 `/sd` 快捷入口，完整原生命令 `/speckit.delivery.route`、`/speckit.delivery.doctor` 继续可用。
 - 原生命令由 CLI 安装到 `.opencode/commands/`；不要使用本机旧的连字符包装命令或 `$sd` 判断项目状态。
-- 当前 Bundle v0.9.0 通过 Delivery manifest 注册 `sd` 别名；`.opencode/commands/sd.md`
+- 当前 Bundle v0.10.1 通过 Delivery manifest 注册 `sd` 别名；`.opencode/commands/sd.md`
   由安装器从 `speckit.delivery.route` 生成，与 `/speckit.delivery.route` 使用同一套路由契约。
   `/sd` 现在由 Bundle 管理，并包含 v0.4.x 起的 runtime/status/resume/checkpoint 控制面、
-  v0.5.0 的扩展 Hook 适配、v0.6.0 的只读 stage-review、审批来源与仓库 CI 证据要求，
-  以及 v0.8.x–v0.9.0 的 Skill 路由调用、运行指标和公开 Release 验收；
-  不再维护项目级薄门面或手工复制生命周期 Prompt。
+  v0.5.0 的扩展 Hook 适配、v0.6.0 的只读 stage-review、审批来源与仓库 CI 证据要求、
+  v0.8.x–v0.9.0 的 Skill 路由调用、运行指标和公开 Release 验收，以及 v0.10.1 的
+  `task_closure_mode` 任务闭环模式；不再维护项目级薄门面或手工复制生命周期 Prompt。
 - 已移除本项目 `.agents/skills/sd/`、`.agents/skills/speckit-delivery/` 手工拷贝；
   核心 Spec Kit 技能与 Fireworks 不属于该清理范围。
 - 用户级共享技能未删除，避免影响其他项目。项目入口读取本项目安装的命令，不转发到旧全局技能。
@@ -67,11 +67,11 @@ python .specify/extensions/delivery/scripts/delivery_runtime.py verify-publicati
 
 | 组件 | 来源/版本 |
 |---|---|
-| Delivery、Decision、Ralph、Review、Simplify、Evidence、Quality、Docs Sync、Diagram | `speckit-delivery` Bundle v0.9.0 |
+| Delivery、Decision、Ralph、Review、Simplify、Evidence、Quality、Docs Sync、Diagram | `speckit-delivery` Bundle v0.10.1 |
 | Bug | Bundle pin `1.0.1`；Specify CLI 1.5.0 实际安装随包补丁 `1.0.2`，Bundle 记录同时保留两者 |
-| Feature / Bugfix / Lightweight Workflow | `speckit-delivery` Bundle v0.9.0 |
+| Feature / Bugfix / Lightweight Workflow | `speckit-delivery` Bundle v0.10.1 |
 
-当前项目使用 **Bundle v0.9.0**，Bundle 记录拥有 10 个扩展和 3 个 Workflow，共 13 个组件。
+当前项目使用 **Bundle v0.10.1**，Bundle 记录拥有 10 个扩展和 3 个 Workflow，共 13 个组件。
 v0.5.0 于 2026-11-26 安装，但该次变更随 `811f665` 一并提交且未同步本文档；其实际安装内容已由
 `bundle list`、组件 registry 和固定 Tag 逐文件核对，本次 v0.7.0 升级一并补齐记录。
 v0.1.0 的逐组件安装只作为历史 bootstrap；v0.1.1 修复了 Workflow Catalog 的 requirements
@@ -138,10 +138,20 @@ Smoke 记录、把导入的 Run/ledger 作为完整目录原子提升，并加�
 或 `requirement_test_gate`，按上游默认保持 `builtin` 方法、原生 Simplify/observe 与
 `required` 的需求测试覆盖门，交付行为不因升级而改变。
 
-发布说明见 [v0.9.0 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.9.0)。
+本项目从 v0.9.0 升至 v0.10.1。v0.10.1 为 Feature 增加 `task_closure_mode` 的 `batch`
+与 `per-task` 两种模式：`batch` 通过 `task-implement` 记录逐任务实现提交，延后到完整
+候选上统一执行 outgoing Quality、Standards 和独立 Review，再由 `batch-gate` 生成一次
+正式闭环凭证；同时增加实现提交审计与当前候选闭环检查。新项目默认 `batch`；未配置该键
+的已有项目继续 `per-task`。本项目未显式配置 `task_closure_mode`，因此保持 `per-task`，
+升级后现有完整运行状态记录显示 `task_closure_mode: per-task`。随包新增初始化模板与
+Docs Sync 项目文档模板，Close 增加决策状态记录，Reviewer 增加治理可追溯性要求；
+项目已有显式配置和核心模板定制保持不变。
+
+发布说明见 [v0.10.1 Release](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.10.1)。
 安装取舍见 [ADR-0004](../decisions/engineering/0004-release-managed-delivery-installation.md)。
-本次升级命令与验证范围见 [v0.9.0 安装记录](../../harness/evidence/delivery-v090-upgrade.md)。
-历史记录见 [v0.7.3 安装记录](../../harness/evidence/delivery-v073-upgrade.md)及
+本次升级命令与验证范围见 [v0.10.1 安装记录](../../harness/evidence/delivery-v0101-upgrade.md)。
+历史记录见 [v0.9.0 安装记录](../../harness/evidence/delivery-v090-upgrade.md)、
+[v0.7.3 安装记录](../../harness/evidence/delivery-v073-upgrade.md)及
 [v0.7.2 安装记录](../../harness/evidence/delivery-v072-upgrade.md)；
 更早见 [v0.7.0 安装记录](../../harness/evidence/delivery-v070-upgrade.md)、
 [v0.4.10 evidence](../../harness/evidence/delivery-v0410-upgrade.md)、
@@ -168,7 +178,7 @@ specify integration use codex
 specify integration use opencode
 ```
 
-最后一步恢复本项目原有的 OpenCode 默认集成；两套入口都会保留，v0.9.0 的扩展各登记
+最后一步恢复本项目原有的 OpenCode 默认集成；两套入口都会保留，v0.10.1 的扩展各登记
 39 个入口（含 alias 与 `speckit.delivery.skill`），另外各有 10 个核心入口，共 49 个。
 Codex 下一轮会话可发现新增项目 Skills。
 `specify workflow run` 的进程调度使用当前默认集成；需要以 Codex CLI 运行时，先执行
@@ -176,13 +186,13 @@ Codex 下一轮会话可发现新增项目 Skills。
 `integration` 字段。Codex CLI 及其认证须在本机可用；本次安装没有执行真实模型 Workflow。
 
 升级后的双宿主状态、受管文件定制提示和保护范围见
-[v0.9.0 安装记录](../../harness/evidence/delivery-v090-upgrade.md)。
+[v0.10.1 安装记录](../../harness/evidence/delivery-v0101-upgrade.md)。
 
 v0.4.8 的发布变化主要补齐六宿主的 Windows/Linux 安装生命周期矩阵和 Cursor Workflow
 兼容性，并在 SpawnJoin 中补齐 Codex Delivery 注册。后续升级沿用这两套入口，
 通过原生 `integration use codex` / `use opencode` 刷新并恢复 OpenCode 默认集成。
-v0.5.0 至 v0.9.0 均未改变宿主入口机制；v0.7.0 升级显式补回被 v0.5.0 未记录安装
-遗漏的 Codex 登记，v0.7.2 与 v0.9.0 升级再次刷新并保留两套入口；v0.8.0 新增
+v0.5.0 至 v0.10.1 均未改变宿主入口机制；v0.7.0 升级显式补回被 v0.5.0 未记录安装
+遗漏的 Codex 登记，v0.7.2、v0.9.0 与 v0.10.1 升级再次刷新并保留两套入口；v0.8.0 新增
 `speckit.delivery.skill`，使扩展入口由 38 增至 39。安装探针通过不等于真实宿主模型
 交付或 Ralph 全流程通过。
 
@@ -197,11 +207,11 @@ specify version
 specify integration install opencode --script ps
 specify integration use opencode
 
-$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.9.0/catalogs'
+$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.10.1/catalogs'
 specify extension catalog add "$base/extensions.json" --name speckit-delivery --install-allowed
 specify workflow catalog add "$base/workflows.json" --name speckit-delivery
 specify bundle catalog add "$base/bundles.json" --id speckit-delivery --policy install-allowed
-specify bundle install speckit-delivery --version 0.9.0
+specify bundle install speckit-delivery --version 0.10.1
 ```
 
 Bundle 会安装 `bug`、九个 Delivery 扩展（含 Diagram）以及三条 Workflow。Catalog 的安装信任
@@ -223,8 +233,8 @@ foreach ($workflow in @('feature-delivery','bugfix-delivery','lightweight-delive
 }
 ```
 
-随后删除旧 Catalog、加入 v0.9.0 Catalog，并执行上面的 `bundle install`。迁移后必须检查：
-`bundle list --json` 为 0.9.0、13 个组件；项目 `*-config.yml` 哈希不变；核心任务技能和
+随后删除旧 Catalog、加入 v0.10.1 Catalog，并执行上面的 `bundle install`。迁移后必须检查：
+`bundle list --json` 为 0.10.1、13 个组件；项目 `*-config.yml` 哈希不变；核心任务技能和
 `tasks-template.md` 不被覆盖；`auto_execute_hooks: false` 保持。
 
 ### 从已有 Bundle 升级
@@ -233,7 +243,7 @@ foreach ($workflow in @('feature-delivery','bugfix-delivery','lightweight-delive
 `specify workflow catalog list` 确认旧来源的索引，再更新三类 Catalog：
 
 ```powershell
-$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.9.0/catalogs'
+$base = 'https://raw.githubusercontent.com/YanZhiwei/speckit-delivery/v0.10.1/catalogs'
 specify extension catalog remove speckit-delivery
 specify extension catalog add "$base/extensions.json" --name speckit-delivery --install-allowed
 specify workflow catalog remove 0
@@ -246,10 +256,11 @@ specify integration use opencode
 ```
 
 最后两条命令刷新本项目已安装的 Codex 和 OpenCode 入口，并恢复 OpenCode 为默认宿主。
-升级后检查：`bundle list --json` 为 0.9.0、13 个组件；`*-config.yml` 哈希不变；
+升级后检查：`bundle list --json` 为 0.10.1、13 个组件；`*-config.yml` 哈希不变；
 `auto_execute_hooks: false`；OpenCode 为 48 个点号原生命令（38 个扩展 + 10 个核心），另有由
 manifest 生成的 `sd` alias，共 49 个命令文件。`bundle update` 会重新安装三条 Workflow 并
-更新包括 Explore、`speckit.delivery.skill` 命令、Skill 资源和模板在内的扩展文件。
+更新包括 Explore、`speckit.delivery.skill` 命令、Skill 资源、初始化模板和 Docs Sync
+项目文档模板在内的扩展文件。
 
 v0.1.4 → v0.4.9 的配置差异需要项目明确处理，而不是让安装器代填：v0.2.0 新增
 `pr_slicing`、`slice_warn_files`、`slice_warn_lines`、`slice_requires_approval`、
@@ -278,8 +289,9 @@ v0.5.0–v0.7.2 不新增必填配置键或 runtime schema：v0.5.0 的扩展 Ho
 `ephemeral`，升级保留项目已有 `artifact_policy`；审批来源和仓库 CI 状态沿用
 既有 runtime 记录。v0.8.0 的 `skill_routes`、v0.8.0/0.9.0 的 `method_adapters` 和 v0.9.0 的
 `requirement_test_gate` 都是可选块：缺少 `skill_routes`/route 时按 `provider: builtin`，
-缺少 `requirement_test_gate` 时按 `required`，因此升级不改变本项目既有交付行为，也不需要
-安装器代填。项目默认启用 Slice 路径，设置 `pr_slicing: "auto"`：
+缺少 `requirement_test_gate` 时按 `required`。v0.10.1 的 `task_closure_mode` 同样可选：
+随包模板对新项目默认 `batch`，缺少该键的已有项目继续 `per-task`，因此本项目升级后仍保持
+既有逐任务闭环，不需要安装器代填。项目默认启用 Slice 路径，设置 `pr_slicing: "auto"`：
 所有切片为 standalone 或 flagged 时按 stacked 顺序 squash 到 `main`；`stack_provider: manual`、
 `use_queue: false`，并因仓库 Ruleset 要求线性历史而把 `final` 设为 `squash`；integration
 交付仍需单独策略评审。Handoff 和 GitHub 使用同一份项目 PR 模板。切片决策见
@@ -325,7 +337,8 @@ v0.3.1 起，三条 Lane workflow 在最后一步代码变更之后、Review 之
   前、Bugfix 在 `assess` 前可使用本地 `.codegraph/` 生成上下文；没有索引时降级为部分
   结果，不阻塞交付。v0.8.0/v0.9.0 新增的 `skill_routes`、`method_adapters` 与
   `requirement_test_gate` 保持缺省：方法适配和直接 Skill 路由为 `builtin`，需求到测试的
-  覆盖门沿用 `required`。启用成熟 Skill companion 或截图 observe 须另经项目评审，不在
+  覆盖门沿用 `required`。v0.10.1 新增的 `task_closure_mode` 未显式写入，已有项目按
+  `per-task` 处理。启用成熟 Skill companion 或截图 observe 须另经项目评审，不在
   本次安装中开启。
 - [Diagram](../../.specify/extensions/diagram/diagram-config.yml)：默认 `format: mermaid`、
   `renderer: auto`；未安装渲染器时保持 Mermaid，不自动下载或初始化任何工具。
@@ -352,7 +365,7 @@ Specs 仍只在本地。安装不授权执行 Ralph、创建任务提交、push�
 
 运行环境要求见 [质量门前置条件](quality-gates.md#prerequisites)。各版本的环境、命令和
 退出码以对应 evidence 为准。本次升级的发布资产、组件版本、双宿主入口、配置及定制保留、
-项目检查和限制见 [v0.9.0 安装记录](../../harness/evidence/delivery-v090-upgrade.md)。
+项目检查和限制见 [v0.10.1 安装记录](../../harness/evidence/delivery-v0101-upgrade.md)。
 
 ```powershell
 specify integration status
@@ -385,7 +398,8 @@ PR 模板、审查身份、验证缺口和本地 AI Review/Repair 历史；v0.4.
 正式 Gate、Feature 阶段复核接线及审批来源；v0.7.0 的引导安装脚本和 v0.7.2 的非交互
 Workflow 启动器不改变项目内 Doctor 契约；v0.8.0–v0.9.0 的 Skill 路由资源、运行
 export/import 与 `metrics`、`verify-publication` 和 `requirement_test_gate` 沿用既有校验
-入口，不新增项目级 runtime 字段。
+入口，不新增项目级 runtime 字段；v0.10.1 的 `task_closure_mode` 与实现提交审计沿用
+既有交付和校验入口。
 Doctor 是 Agent Prompt，不是 PATH 可执行文件。安装器生成的命令由
 OpenCode 自动重载；旧技能的当前会话缓存不代表新入口缺失。
 当前项目保留 48 个点号原生命令（38 个扩展命令 + 10 个核心命令），另有 1 个由 Bundle
@@ -395,7 +409,7 @@ manifest 管理的 `/sd` alias；Codex 侧对应 49 个 `speckit-*` Skills，另
 升级后应确认生成的 Doctor 指向
 [Review 扩展模板](../../.specify/extensions/review/templates/reviewer.md)，而不是
 `.specify/extensions/delivery/templates/reviewer.md`。v0.1.3 曾把该共享模板误指向
-Delivery 扩展，产生错误的就绪阻塞；v0.1.4 已在上游修复，此后各版本（含 v0.9.0）保持该路径。安装包仍
+Delivery 扩展，产生错误的就绪阻塞；v0.1.4 已在上游修复，此后各版本（含 v0.10.1）保持该路径。安装包仍
 保持发布原样，不创建重复模板或手工篡改生成命令。若仍看到旧路径，说明安装未真正刷新到
 当前版本。
 

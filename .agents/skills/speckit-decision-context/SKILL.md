@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: Yan Zhiwei
   source: decision:commands/speckit.decision.context.md
-  version: 0.9.0
+  version: 0.10.1
 ---
 
 # Decision Context
