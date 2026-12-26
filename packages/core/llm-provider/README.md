@@ -319,8 +319,7 @@ Pydantic 是通用校验依赖，不引入 LangChain、Provider SDK 或网络/�
 
 约束：
 
-- 这些类型只描述事实，不参与协议选择、路由、降级或能力协商；它们不是 ADR-0006 禁止的
-  运行时 `ModelCapabilities` 抽象。
+- 这些类型只描述事实，不参与协议选择、路由、降级或能力协商；历史设计背景见 [ADR-0006](../../../docs/decisions/README.md#历史参考)。
 - 价格使用带 `modality`、`direction`、`unit`、`amount` 的费率列表；金额必须有限且
   非负，单位必须显式；支持可选的长上下文阶梯。
 - 快照文档只接受 `schema_version: 1`，未知字段、未知枚举和重复费率在解析时拒绝；
@@ -330,8 +329,7 @@ Pydantic 是通用校验依赖，不引入 LangChain、Provider SDK 或网络/�
 - 本包不读取文件、不访问网络；快照文件和同步命令属于
   `spawn-join-llm-model-sync`。
 
-长期边界见
-ADR-0009。
+历史设计背景见 [ADR-0009](../../../docs/decisions/README.md#历史参考)。
 
 ### 完整示例：解析快照与覆盖元数据
 
@@ -430,9 +428,7 @@ uv sync --locked --directory packages/core/llm-provider
    [`test_public_api.py`](tests/test_public_api.py) 中的精确导出；
 3. 检查
    包边界
-   和
-   ADR-0006
-   是否仍然一致。
+   是否仍与[当前架构边界](../../../docs/architecture/boundaries.md)一致。
 
 ## 相关包
 

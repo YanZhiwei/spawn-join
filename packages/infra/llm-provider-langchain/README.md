@@ -630,9 +630,7 @@ uv sync --locked --directory packages/infra/llm-provider-langchain
    [`test_public_api.py`](tests/test_public_api.py) 增加回归；
 4. 检查
    包边界
-   和
-   ADR-0006
-   是否仍然一致。
+   是否仍与[当前架构边界](../../../docs/architecture/boundaries.md)一致。
 
 ## 相关包
 

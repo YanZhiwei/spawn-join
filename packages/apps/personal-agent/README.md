@@ -5,8 +5,7 @@
 **Personal Agent（个人智能体）** 是 SpawnJoin 面向个人目标的本地智能体宿主。
 你可以提交目标，让它在授权的工作区内持续处理到期任务、在需要批准时暂停，再查看执行结果。
 重启后，宿主可以从同一数据目录恢复任务与审批。宿主组合 DeepAgents、模型适配器和
-agent-work，并拥有 CLI、调度循环和人工审批记录。v1 的能力边界见
-ADR-0015。
+agent-work，并拥有 CLI、调度循环和人工审批记录。历史宿主设计见 [ADR-0015](../../../docs/decisions/README.md#历史参考)。
 
 从旧版切换时，请用 `spawn-join-personal-agent` 安装和启动，Python 导入改用
 `spawn_join_personal_agent`。新默认目录为平台数据目录下的 `spawn-join/personal-agent`。
@@ -970,14 +969,13 @@ personal-agent: idempotency_key: already exists: inv-1
 ## 兼容性与限制
 
 - Python `>=3.11`；DeepAgents 锁定由装配包持有（`>=0.7.32,<0.8`）。
-- **记忆（langmem、`BaseStore`、embeddings、记忆文件）不在 v1 范围**；
-  `SupervisorSpec.store`/`memory` 透传接缝保留，后续讨论（ADR-0015）。
+- 记忆由宿主工作区内的 Markdown 文件及版本记录提供。该包未集成 langmem、外部 `BaseStore` 或 embeddings。
 - 单写者假设：一个数据目录同一时刻只允许一个宿主进程；多进程并发打开同一
   SQLite 属不支持场景。
 - 恢复调用方需完整消费 astream 后再以同 thread `ainvoke(command)` 续跑
   （CLI 已内建此模式；提前 break 会中断底层运行的 checkpoint 落盘）。
 - 不实现多租户/授权/计费、IM 通道、Web UI、MCP Server、容器/远程沙箱与
-  Postgres 部署；生产迁移路径只作为接缝文档（ADR-0015）。
+  Postgres 部署；生产迁移路径只作为接缝文档（[ADR-0015](../../../docs/decisions/README.md#历史参考)）。
 
 ## 架构与模块边界（开发维护视角）
 
@@ -1044,8 +1042,8 @@ approve：
   测试与示例全部经此接缝运行。
 - **宿主工具**：`SupervisorSpec.tools` 默认为空；新增宿主工具属于本包装配范围，
   必须同时声明其审批策略（`interrupt_on`）。
-- **存储迁移**：三个 SQLite 文件即持久化接口；Postgres 迁移只作为接缝文档
-  （ADR-0015），运行时不依赖任何云服务。
+- **存储迁移**：`data/` 下的 SQLite 数据库与工作区文件构成持久化边界；Postgres 迁移只作为接缝文档
+  （[ADR-0015](../../../docs/decisions/README.md#历史参考)），运行时不依赖任何云服务。
 
 ### 测试布局
 
@@ -1082,15 +1080,14 @@ uv run --locked --directory packages/apps/personal-agent pytest -q
 ## 维护与贡献
 
 本包由 SpawnJoin 仓库维护者拥有；变更遵循
-包边界 和
-ADR-0015。
+[当前架构边界](../../../docs/architecture/boundaries.md)。
 公共契约变更需同步测试、双语文档和兼容性说明。
 
 ## 相关文档
 
-- ADR-0015：个人助理宿主边界与持久化基线
-- ADR-0010：DeepAgents 产品边界（装配包契约）
-- 包边界
+- [ADR-0015](../../../docs/decisions/README.md#历史参考)：个人助理宿主边界与持久化基线
+- [ADR-0010](../../../docs/decisions/README.md#历史参考)：DeepAgents 产品边界（装配包契约）
+- [当前架构边界](../../../docs/architecture/boundaries.md)
 
 ## 许可证
 

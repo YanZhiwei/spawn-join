@@ -5,8 +5,7 @@
 可复用的桌面长任务运行时：SQLite 持久化、租约/fencing、重试/退避、ZeroMQ 唤醒与常驻 runner。
 桌面默认不要求任何外部服务；存储与通知通过端口替换，为后续 Postgres/MQ 服务端档位保留接缝。
 
-> 状态：Phase 1，版本 `0.0.1.dev0`，要求 Python `>=3.11`；尚未发布到 PyPI。包边界决策见
-> ADR-0018。
+> 状态：Phase 1，版本 `0.0.1.dev0`，要求 Python `>=3.11`；尚未发布到 PyPI。包边界的历史背景见 [ADR-0018](../../../docs/decisions/README.md#历史参考)。
 
 ## 适用与不适用
 

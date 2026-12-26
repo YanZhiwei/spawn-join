@@ -6,8 +6,7 @@ Reusable desktop durable-work runtime: SQLite persistence, leases/fencing, retry
 ZeroMQ wake-ups, and a long-running runner. The desktop default needs no external service;
 storage and notification are ports so a Postgres/MQ service tier can be added later.
 
-> Status: Phase 1, version `0.0.1.dev0`, Python `>=3.11`; not yet published to PyPI. See
-> ADR-0018 for the boundary decision.
+> Status: Phase 1, version `0.0.1.dev0`, Python `>=3.11`; not yet published to PyPI. See [ADR-0018](../../../docs/decisions/README.md#历史参考) for the historical design context.
 
 ## When to use it
 

@@ -26,8 +26,7 @@ SpawnJoin 的手动模型元数据同步工具。
 `spawn-join-llm-provider`、`spawn-join-common`、`platformdirs` 和 `PyYAML`。
 
 本包属于 SpawnJoin monorepo，不发布到 PyPI。它是维护工具，不是 LangChain 适配包的
-运行时依赖。长期边界见
-ADR-0009。
+运行时依赖。历史设计背景见 [ADR-0009](../../../docs/decisions/README.md#历史参考)。
 
 ## 使用者：安装与日常操作
 

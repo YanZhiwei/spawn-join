@@ -8,7 +8,7 @@ SpawnJoin brings shared input readers and validation, typed model configuration,
 construction, model metadata synchronization, and governed agent assembly into one monorepo.
 Use the package you need; each has its own dependencies, lockfile, tests, and build boundary.
 
-**Status:** early development (`0.1.0`) · **Python:** 3.11+ · **License:** proprietary
+**Status:** early development, independently versioned packages · **Python:** 3.11+ · **License:** proprietary
 ([terms](LICENSE)). The packages are intended for authorized private projects and are not
 published to PyPI. Core is currently a scaffold.
 
@@ -115,6 +115,7 @@ host-owned tools, persistence, and recovery.
 | Synchronize pricing and capability metadata | [Model metadata synchronization](packages/infra/llm-model-sync/README.en.md) |
 | Compose supervisors and workers | [DeepAgents product assembly](packages/infra/agent-deepagents/README.en.md) |
 | Configure multiple MCP peers and toolsets | [Agent MCP usage](packages/infra/agent-deepagents/README.en.md#installation) |
+| Project governance, architecture, and delivery constraints | [Documentation index](docs/README.md), [agent governance entry](AGENTS.md) |
 
 ## Development
 
@@ -134,8 +135,8 @@ uv run --locked --directory packages/infra/llm-provider-langchain pytest -q
 - Governed delegation supports asynchronous execution; the host owns persistence, business
   permissions, and external resource lifetimes.
 - Core is a scaffold. There is no database Distribution.
-- Packages are versioned independently. Public APIs may change during `0.x`; use the checked-in
-  locks for development. A package registry and automated release pipeline are not configured.
+- Packages are versioned independently. Public APIs may change during `0.x`. Use the checked-in
+  locks for development. Maintainers can dispatch GitHub Actions to upload distributions to GitHub Releases and update the PEP 503 index on GitHub Pages. See the [release checks](docs/development/quality-gates.md#4-ci-与已知限制).
 
 ## Contributing
 
