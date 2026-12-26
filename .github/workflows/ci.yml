@@ -65,3 +65,20 @@ jobs:
         run: |
           uv sync --locked ${{ matrix.extra }} --directory "${{ matrix.path }}"
           uv run --locked --no-sync --directory "${{ matrix.path }}" pytest -q
+
+  quality-gate:
+    name: Quality Gate
+    if: ${{ always() }}
+    needs: [pytest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every package test job to succeed
+        env:
+          PYTEST_RESULT: ${{ needs.pytest.result }}
+        run: |
+          if [ "$PYTEST_RESULT" != "success" ]; then
+            echo "Required checks did not succeed: pytest=$PYTEST_RESULT" >&2
+            exit 1
+          fi
+          echo "All required CI checks succeeded."
