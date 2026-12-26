@@ -139,16 +139,15 @@ Run these independent-package checks from the repository root:
 ```powershell
 uv lock --check --directory packages/core/common
 uv sync --locked --directory packages/core/common
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-common
 ```
 
-The shared entry point explicitly uses the repository tool policy for Black/isort, Ruff, Pyright strict, pytest, builds, and isolated installation of both the base package and validation extra.
+Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
 
 The package uses a `src/` layout, with runtime code under `src/spawn_join_common/` and tests under `tests/`. Runtime dependencies remain empty for the base package; Pydantic is declared only for the `validation` extra and development tests.
 
 ## Maintenance and releases
 
-Public capabilities must remain domain-independent with one-way dependencies. Adding an API requires synchronized tests, bilingual documentation, and independent installation evidence. This package is owned by the SpawnJoin repository maintainers; the author is Yan Zhiwei. Changes follow the [contribution rules](../../../AGENTS.md) and [quality prerequisites](../../../docs/development/quality-gates.md#prerequisites). The package version is managed independently; `0.0.1.dev0` is unpublished. Publication requires separate authorization and must pass the package quality gate and bilingual README checks.
+Public capabilities must remain domain-independent with one-way dependencies. Adding an API requires synchronized tests, bilingual documentation, and independent installation evidence. This package is owned by the SpawnJoin repository maintainers; the author is Yan Zhiwei. The package version is managed independently; `0.0.1.dev0` is unpublished. Publication requires separate authorization and synchronized bilingual README updates.
 
 ## License
 

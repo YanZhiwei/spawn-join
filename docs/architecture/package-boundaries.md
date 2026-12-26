@@ -125,9 +125,8 @@ spawn-join-llm-model-sync ──> spawn-join-llm-provider
 九个保留包的 `uv.lock` 应提交到 Git；各包的 `.venv/`、`build/`、`dist/` 和 `*.egg-info/`
 属于本机或构建产物，不应提交。
 
-共享质量策略放在根 tool-only `pyproject.toml`，不创建根级 Python project 或共享环境。
-Black/isort/Ruff/Pyright/pytest 只加入每包 dev group，不进入发布运行时依赖。
-检查命令和隔离 wheel 安装说明见 [质量门说明](../development/quality-gates.md)。
+每个包在自己的 dev group 中管理 Black/isort/Ruff/Pyright/pytest 等开发工具，不进入发布
+运行时依赖；开发命令见对应包 README。
 
 ## Source Layout and Public Surface
 
@@ -166,13 +165,13 @@ Black/isort/Ruff/Pyright/pytest 只加入每包 dev group，不进入发布运�
 
 ## Change Review
 
-当新增、移动或拆分包时，Plan 或 Review 必须说明：
+当新增、移动或拆分包时，必须说明：
 
 1. 新边界解决的真实复用或维护问题；
 2. 新增依赖的方向和理由；
 3. 公共 API、版本和安装方式是否改变；
 4. 需要新增或迁移的测试、构建和文档；
-5. 是否需要同步更新 [`repository-map.md`](repository-map.md)、README 和 AGENTS。
+5. 是否需要同步更新 README 和本文件。
 
 
 ## Personal Agent MVP host capabilities

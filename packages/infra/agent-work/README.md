@@ -146,7 +146,6 @@ await runner.astop()   # 停止领取、释放在飞租约、关闭 notifier，�
 uv lock --check --directory packages/infra/agent-work
 uv sync --locked --directory packages/infra/agent-work
 uv run --directory packages/infra/agent-work pytest -q
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-work
 ```
 
 契约测试对 SQLite 与 InMemory 参数化；ZMQ 测试使用临时/`inproc` 端点。
@@ -166,11 +165,10 @@ tests/      test_contract_store.py test_runner.py test_lease_and_fencing.py
 
 ## 版本与发布
 
-当前版本 `0.0.1.dev0`，未发布到 PyPI。发布时以包级 `uv.lock`、质量门和 PR CI 9×3 组合为前置证据；
+当前版本 `0.0.1.dev0`，未发布到 PyPI。发布时以包级 `uv.lock` 和 CI 9×3 组合为前置证据；
 变更说明记录在仓库发布记录，不在 README 复制历史。Phase 1 的公共 API 可能随反馈调整。
 
 ## 所有权、版本与许可证
 
 维护者：SpawnJoin 仓库维护者。当前尚未发布；版本与兼容性以仓库发布记录为准，Phase 1
-接口可能随反馈调整。许可证：见 [LICENSE](LICENSE)（LicenseRef-Proprietary）。问题与贡献遵循
-仓库根 `AGENTS.md`。
+接口可能随反馈调整。许可证：见 [LICENSE](LICENSE)（LicenseRef-Proprietary）。

@@ -773,36 +773,30 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/hitl
 ```powershell
 uv lock --check --directory packages/infra/agent-deepagents
 uv sync --locked --extra mcp --directory packages/infra/agent-deepagents
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-deepagents
 ```
 
 - 布局：`src/spawn_join_agent_deepagents/` 是运行时源码，`tests/` 是离线测试，
   `examples/` 是可执行示例；包内自带 `uv.lock`、`py.typed` 和 `LICENSE`。
-- 必需工具：uv `>=0.7.13`、PowerShell 7、Git、Node.js 22+（Pyright 包装器），以及包
-  dev group 中的 Black/isort/Ruff/Pyright/pytest。
-- 包级质量门执行 Black/isort、Ruff、Pyright strict、pytest、wheel/sdist、隔离安装、
-  `pip check` 和隔离导入。离线测试不读取真实密钥、不连接外部服务。
+- 开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。离线测试不读取真实密钥、不连接外部服务。
 
 ## 发布与版本
 
 本包使用独立版本号和独立 wheel/sdist，不随其他 Distribution 隐式发布。当前版本为
-`0.0.1.dev0`，尚未发布；发布必须经过仓库质量门、独立评审和单独的发布授权。公共 API 的
-破坏性变更应更新版本、文档和兼容性说明，并重新运行包级与仓库级门禁。
+`0.0.1.dev0`，尚未发布；发布必须经过独立评审和单独的发布授权。公共 API 的
+破坏性变更应更新版本、文档和兼容性说明，并重新运行相关测试。
 
 ## 维护与贡献
 
-本包由 SpawnJoin 仓库维护者拥有；变更遵循 `AGENTS.md`、[包边界](../../../docs/architecture/package-boundaries.md)
-和 [ADR-0010](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)。新能力或公共
-契约变更走 Feature 交付路由；缺陷走 Bugfix；纯文档或机械改动走 Lightweight。提交前必须
-提供与当前 diff 绑定的质量、标准和评审证据。
+本包由 SpawnJoin 仓库维护者拥有；变更遵循
+[包边界](../../../docs/architecture/package-boundaries.md) 和
+[ADR-0010](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)。
+公共契约变更需同步测试、双语文档和兼容性说明。
 
 ## 相关文档
 
 - [ADR-0010：DeepAgents 产品边界](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)
 - [ADR-0014：DeepAgents 官方 P1 能力的公共边界](../../../docs/decisions/agent/0014-deepagents-p1-capabilities.md)
 - [包边界](../../../docs/architecture/package-boundaries.md)
-- [仓库地图](../../../docs/architecture/repository-map.md)
-- [质量门说明](../../../docs/development/quality-gates.md)
 
 ## 许可证
 

@@ -126,20 +126,19 @@ schedules(
 <!-- ADR-0022-IMPLEMENTATION-BEGIN -->
 - 实现状态：已合入 [#135](https://github.com/YanZhiwei/spawn-join/pull/135)。
 - 已核验合并提交：`bbbd45b0a19cb07e1669a691550a44a112589023`。
-- 本次验证：[交付 Evidence](../../../.specify/delivery/adr-0022-at-terminal-final-20261209/evidence.md)。
 <!-- ADR-0022-IMPLEMENTATION-END -->
 
 调度语义与独立 SQLite 计划存储见 [schedule.py](../../../packages/apps/personal-agent/src/spawn_join_personal_agent/schedule.py)，
 工作项持久化见 [work/store.py](../../../packages/apps/personal-agent/src/spawn_join_personal_agent/work/store.py)。
-维护者的采纳状态仍为 **Proposed**。实际交付范围和外部集成限制见上方 Evidence。
+维护者的采纳状态仍为 **Proposed**。
 
 - [调度服务测试](../../../packages/apps/personal-agent/tests/test_schedule.py)中的 `test_tick_creates_latest_occurrence_and_counts_earlier_skipped` 核对漏跑只补最新一次、其余计入跳过以及节拍锚点。
 - 同一文件的 `test_tick_is_idempotent_across_restart_and_coalesces_after_overlap` 核对重启去重、未完成工作项抑制后续派发，以及完成后只补最新一次。
-- `test_at_stays_enabled_without_redispatch_until_terminal` 核对一次性计划入队、运行、等待审批时保持启用且只派发一次，成功或失败后随结果一起停用。以上调度回归由 [Quality Gate](../../development/quality-gates.md#adr-0022-review)检查实际执行结果；[离线 CLI 回归](../../../packages/apps/personal-agent/tests/test_e2e_offline.py)覆盖批准、拒绝和通过 `chat` 恢复待审批工作项。
+- `test_at_stays_enabled_without_redispatch_until_terminal` 核对一次性计划入队、运行、等待审批时保持启用且只派发一次，成功或失败后随结果一起停用。以上调度回归由包测试检查实际执行结果；[离线 CLI 回归](../../../packages/apps/personal-agent/tests/test_e2e_offline.py)覆盖批准、拒绝和通过 `chat` 恢复待审批工作项。
 - [调度存储测试](../../../packages/apps/personal-agent/tests/test_schedule_store.py)覆盖时区、DST、固定节拍和计划库隔离；[离线端到端测试](../../../packages/apps/personal-agent/tests/test_e2e_offline.py)覆盖假时钟推进和重启后的漏跑合并。
 
 ## Revision history
 
 - 2026-12-06：根据用户 Q4–Q5 决定和 nanobot/ShibaClaw/CowAgent 证据，提出独立 schedules 表、
   occurrence work item、固定节拍和漏跑合并；状态 Proposed。
-- 2026-12-09：补记已合入的实现入口和回归证据，并将两项调度回归纳入 Quality Gate 核验。
+- 2026-12-09：补记已合入的实现入口和回归证据，并记录两项调度回归的核验结果。

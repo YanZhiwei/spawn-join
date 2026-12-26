@@ -7,7 +7,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 未批准
 - Depends on: [ADR-0010](0010-deepagents-product-boundary.md)、[ADR-0012](0012-deepagents-official-p0.md)
-- Related: [包边界](../../architecture/package-boundaries.md)、P1 Delivery packet `.specify/delivery/deepagents-p1-continuation-20261115/`
+- Related: [包边界](../../architecture/package-boundaries.md)
 - Supersedes: 无；本 ADR 在 ADR-0010 的产品边界内补充 P1 的具体公共 seam
 - Superseded by: 无
 
@@ -142,14 +142,11 @@ Native interrupt state
 
 ## Verification and implementation status
 
-本 ADR 当前为 `Proposed`。探索、决策上下文和切片记录在
-`.specify/delivery/deepagents-p1-continuation-20261115/`，验证状态、合并结果与限制记录在其
-`evidence.md`。2026-11-26 的独立六维 Review 在 HEAD `7942509` 上执行，结论为 `blocked`：
-原生 `RubricMiddleware` 的 beta gate 只覆盖 supervisor 作用域（F1），原生 `tool_count`
-读取错误（F2），`SupervisorSpec` 位置参数兼容性被破坏（F3），并有迁移说明和测试缺口。
-本次 Bugfix 已修复 F1–F5，并补充对应回归测试；修复后的 ADR 仍保持 `Proposed`，
-待当前 reviewed HEAD 上的完整包质量门和独立六维 Review 通过后再接受。原始报告见
-`.specify/delivery/adr-lifecycle-closure-20261126/reviews/adr-0014-review.md`。
+本 ADR 当前为 `Proposed`。2026-11-26 的独立审查在 HEAD `7942509` 上执行，结论为
+`blocked`：原生 `RubricMiddleware` 的 beta gate 只覆盖 supervisor 作用域（F1），原生
+`tool_count` 读取错误（F2），`SupervisorSpec` 位置参数兼容性被破坏（F3），并有迁移说明和
+测试缺口。本次 Bugfix 已修复 F1–F5，并补充对应回归测试；修复后的 ADR 仍保持 `Proposed`，
+待当前 reviewed HEAD 上的完整包质量门和独立审查通过后再接受。
 
 计划验证：
 

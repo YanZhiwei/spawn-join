@@ -7,7 +7,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 未批准
 - Depends on: [ADR-0006](0006-langchain-first-llm-runtime.md)、[ADR-0008](0008-model-file-and-env-boundary.md)
-- Related: [包边界](../../architecture/package-boundaries.md)、[ADR-0007](../engineering/0007-default-slice-delivery.md)
+- Related: [包边界](../../architecture/package-boundaries.md)
 - Supersedes: 无；本 ADR 扩展 ADR-0008 的模型文件边界，不替代其显式路径与凭据决策
 - Superseded by: 无
 
@@ -245,16 +245,15 @@ spawn-join-core
 本 ADR 当前为 Proposed。实现已随 `spawn-join-llm-model-sync`、运行时元数据读取和快照
 解析交付（PR #31）。2026-11-27 的独立六维 Review 在 HEAD `649d2c2` 上确认 F1–F6
 已修复，但发现 F7 的 inline metadata 边界仍需收紧；本次继续修复该边界，并保持
-Proposed，待最终 reviewed HEAD 上的复评和远端质量门完成后再收口。原始报告见
-`.specify/delivery/adr-lifecycle-closure-20261126/reviews/adr-0009-review.md`。相关验证包括：
+Proposed，待最终 reviewed HEAD 上的复评和远端质量门完成后再收口。相关验证包括：
 
 - `spawn-join-llm-provider`：元数据解析、校验、覆盖合并和确定性测试；
 - `spawn-join-llm-provider-langchain`：v1 兼容、v2 解析、快照读取、多渠道和公共 API；
 - `spawn-join-llm-model-sync`：源契约、models.dev fixture、runner、CLI 和失败保护；
-- 新包独立锁文件、构建、隔离安装和 quality profile；
-- 全仓库质量门、docs/governance 和 `git diff --check`。
+- 新包独立锁文件、构建和隔离安装；
+- 全仓库质量检查和 `git diff --check`。
 
-实际命令、退出码和残余风险由 Delivery evidence 记录；在获得 reviewed HEAD 之前不得
+实际命令、退出码和残余风险由独立验证记录保存；在获得 reviewed HEAD 之前不得
 将本 ADR 改为 Accepted，也不得用本 ADR 替代测试或运行证据。
 
 ## Revision history

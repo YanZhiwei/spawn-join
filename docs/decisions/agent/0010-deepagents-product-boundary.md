@@ -7,7 +7,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 仓库维护者 / 2026-11-04
 - Depends on: [ADR-0006](../llm-provider/0006-langchain-first-llm-runtime.md)、[ADR-0008](../llm-provider/0008-model-file-and-env-boundary.md)
-- Related: [包边界](../../architecture/package-boundaries.md)、[仓库地图](../../architecture/repository-map.md)、[ADR-0009](../llm-provider/0009-model-metadata-and-sync.md)
+- Related: [包边界](../../architecture/package-boundaries.md)、[ADR-0009](../llm-provider/0009-model-metadata-and-sync.md)
 - Supersedes: 无
 - Superseded by: 无
 
@@ -187,13 +187,13 @@ requested
 本 ADR 已由仓库维护者于 2026-11-04 批准为 **Accepted**。实现位于
 [`packages/infra/agent-deepagents/`](../../../packages/infra/agent-deepagents/)，公共契约以该包的
 [`README.md`](../../../packages/infra/agent-deepagents/README.md) 和 `__init__.py` 为准；测试位于
-[`packages/infra/agent-deepagents/tests/`](../../../packages/infra/agent-deepagents/tests/)。质量入口和
-文档/治理边界见[质量门说明](../../development/quality-gates.md)和[包边界](../../architecture/package-boundaries.md)。
+[`packages/infra/agent-deepagents/tests/`](../../../packages/infra/agent-deepagents/tests/)。包边界见
+[包边界](../../architecture/package-boundaries.md)。
 
 验证覆盖：模型用途/继承/缺失、声明式与 compiled 子代理、默认 `general-purpose` 控制与显式退出、
 Middleware 作用域与 summarization 替换、并发/队列/deadline/取消/失败、诊断脱敏与事件序列、
 Checkpoint/interrupt/resume、权限驱动的 interrupt、独立 wheel/sdist 与隔离安装、质量 profile/CI、
-文档/治理/静态检查。实际命令、退出码和残余风险记录在 Delivery evidence 中，不在本 ADR 复制。
+文档/治理/静态检查。实际命令、退出码和残余风险记录在独立验证记录中，不在本 ADR 复制。
 
 本次接受时仍有两个非阻断的已知限制：图级队列/超时/取消/worker 失败测试和 fork 执行测试尚未覆盖；
 显式 `require_worker=False` 与默认受控 `general-purpose` 的组合会在模型解析阶段安全失败，而不是在

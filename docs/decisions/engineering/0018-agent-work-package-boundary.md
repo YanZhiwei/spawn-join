@@ -113,13 +113,11 @@ flowchart LR
 ## Verification and implementation status
 
 - 本 ADR 为 **Accepted**；Phase 1 实现已落地。
-- 已执行：`pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-work`（锁、sync、
-  format、lint、Pyright strict、96 tests、build、隔离安装）；个人助理包同一门禁 75 tests，
-  含 60 项既有回归。
+- 已执行：`uv lock --check`、`uv sync --locked`、format、lint、Pyright strict、96 tests、build、
+  隔离安装；个人助理包同一检查 75 tests，含 60 项既有回归。
 - 契约测试对 SQLite/InMemory 参数化；ZMQ 覆盖唤醒、过滤、双 worker 竞争、重复唤醒、关闭；
   Proactor 清理有 Windows-only 测试。
-- Delivery evidence 与任务收据记录在 Feature 运行时；远端 CI 9×3 组合需在 PR 上实际运行，
-  ADR 不把本地结果写成 CI 已通过。
+- 远端 CI 9×3 组合需在 PR 上实际运行，ADR 不把本地结果写成 CI 已通过。
 - 后续迁移项：全部 CLI 子命令（`accept/due/run/serve/report/approve`）完整切换到
   `GoalRuntime`（当前为兼容层）。
 

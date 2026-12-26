@@ -31,7 +31,7 @@ stdlib `sqlite3`，`Scheduler.run_due` 只执行一个周期，CLI `run` 结束�
 
 - `AppConfig.data_dir` 目前必须由调用方显式提供（`packages/apps/personal-assistant/src/spawn_join_personal_assistant/config.py:64-68`），尚无平台默认数据目录；
 - `personal-assistant` 声明一个数据目录同一时刻只允许一个宿主进程（该包 `README.md:929-930`）；
-- Constitution III 要求能力在至少两处稳定复用后才提升；当前非测试的真实消费者只有
+- 仓库工程原则要求能力在至少两处稳定复用后才提升；当前非测试的真实消费者只有
   `personal-assistant` 一个，因此本条策略记录的是维护者的前瞻性决策，不自行创建包；
 - 服务端档位不能使用 SQLite 承担多 worker 领取。
 
@@ -40,7 +40,7 @@ stdlib `sqlite3`，`Scheduler.run_due` 只执行一个周期，CLI `run` 结束�
 
 ## Options considered
 
-1. **把约束写进 Constitution**：原则层级最高，但产品部署形态会随商业方向变化，导致宪法
+1. **把约束写进项目原则**：原则层级最高，但产品部署形态会随商业方向变化，导致原则
    频繁修订；且它可由现有“副作用拥有者、依赖单向、抽象需真实复用”原则推导，不是新原则。拒绝。
 2. **把工作项生命周期放进 `spawn-join-agent-deepagents`**：新 app 可直接复用，但会让装配包
    拥有数据库 schema、迁移和后台调度，直接违反 ADR-0010 的边界。拒绝。
@@ -146,9 +146,7 @@ flowchart LR
 - 本条为 **Accepted** 决策（2026-11-26）。桌面默认档与契约可移植约束已由
   `spawn-join-agent-work` 实现：SQLite/内存存储、ZeroMQ 唤醒、runner/租约/恢复；
   `personal-assistant` 已迁移到该包（PR #93–#98）。
-- 初始变更只包含 ADR、决策索引与 AGENTS 约束；实现与迁移由后续 Feature 完成，证据见
-  `.specify/delivery/agent-work-main-integration-20261123/evidence.md` 与
-  `.specify/delivery/agent-work-desktop-20261122/slices.md`。
+- 初始变更只包含 ADR、决策索引与协作约束；实现与迁移由后续工作完成。
 - 服务端存储/MQ 适配器、多租户、Temporal 集成仍未实现，按本 ADR 的重新评估条件另行
   决策；接受本策略不表示这些能力已完成。
 

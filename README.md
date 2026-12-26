@@ -39,8 +39,7 @@ SpawnJoin 将公共输入读取与校验、类型化模型配置、LangChain 模
 | [spawn-join-core](packages/core/spawn-join-core/README.md) | 共享基础；当前为骨架，无可调用的公共 API | `__version__` |
 
 应用组合 channel、适配包和 Agent 包；框架类型留在适配层，Core、LLM 协议包和 channel 包不依赖 LangChain。
-依赖归属见[包边界](docs/architecture/package-boundaries.md)，完整目录见
-[仓库地图](docs/architecture/repository-map.md)。
+依赖归属见[包边界](docs/architecture/package-boundaries.md)，完整包列表见 `packages/` 目录。
 
 ## 快速开始
 
@@ -111,30 +110,16 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/basi
 | 配置多个 MCP 与工具集 | [Agent MCP 用法](packages/infra/agent-deepagents/README.md#安装) · [MCP 资源边界 ADR](docs/decisions/agent/0017-mcp-product-integration.md) |
 | 理解架构 | [包边界](docs/architecture/package-boundaries.md) · [ADR 入口](docs/decisions/README.md#决策索引) |
 | 复用长任务生命周期 | [Agent Work 包边界 ADR](docs/decisions/engineering/0018-agent-work-package-boundary.md) |
-| 执行本地与 CI 检查 | [质量门](docs/development/quality-gates.md) |
-| 理解交付流程 | [协作规则](AGENTS.md) · [Delivery 安装](docs/development/spec-kit-delivery.md) · [Harness](harness/README.md) |
-| 导航源码或绘制技术图 | [仓库地图](docs/architecture/repository-map.md) · [技术图说明](docs/development/technical-diagrams.md) |
 
 ## 本地开发
 
-包开发需要 uv 0.7.13+、Python 3.11+、PowerShell 7、Git，以及用于 Pyright 的 Node.js 22+。
-完整静态检查还需要[前置工具](docs/development/quality-gates.md#prerequisites)中列出的依赖。
+包开发需要 uv 0.7.13+ 和 Python 3.11+。每个包独立管理依赖、测试和构建；完整命令见各包
+README。例如：
 
-```powershell
-# 验证单个包，包含测试与隔离构建/安装。
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langchain
-
-# 检查文档与治理记录。
-pwsh -NoProfile -File scripts/quality.ps1 -Check docs
-pwsh -NoProfile -File scripts/quality.ps1 -Check governance
-
-# 运行完整仓库门禁。
-pwsh -NoProfile -File scripts/quality.ps1
+```bash
+uv sync --locked --directory packages/infra/llm-provider-langchain
+uv run --locked --directory packages/infra/llm-provider-langchain pytest -q
 ```
-
-Black/isort 负责格式，Ruff 负责 lint，Pyright 使用 strict 模式，pytest 按包独立测试。
-[GitHub Actions](.github/workflows/quality.yml) 配置了 Linux 与 Windows 检查；当前结果
-以实际 CI 运行和[验证记录](harness/evidence/README.md)为准。
 
 ## 限制与发布状态
 
@@ -151,10 +136,9 @@ SpawnJoin 由仓库维护者维护，包作者为 Yan Zhiwei。获授权的贡�
 [Issues](https://github.com/YanZhiwei/spawn-join/issues)报告可复现问题，附上包名、revision、
 运行时版本和不含凭据的最小示例。
 
-遵循 [AGENTS.md](AGENTS.md) 和 [Constitution](.specify/memory/constitution.md)：文档或机械改动
-走 Lightweight，可复现缺陷走 Bugfix，新能力先完成 Spec/Plan/Tasks。同一次变更同步维护
-`README.md`（默认中文）与 `README.en.md`，提供与实际 diff 匹配的验证。长期决策放入
-[ADR](docs/decisions/README.md)，交付记录放入 [Harness](harness/README.md)。
+遵循各包 README 中的开发与验证说明；同一次变更同步维护
+`README.md`（默认中文）与 `README.en.md`。长期架构决策放入
+[ADR](docs/decisions/README.md)。
 
 ## 许可证
 

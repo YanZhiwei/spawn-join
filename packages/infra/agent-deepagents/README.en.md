@@ -824,42 +824,34 @@ Internal modules do not become public contracts merely because they are importab
 ```powershell
 uv lock --check --directory packages/infra/agent-deepagents
 uv sync --locked --extra mcp --directory packages/infra/agent-deepagents
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-deepagents
 ```
 
 - Layout: `src/spawn_join_agent_deepagents/` is runtime source, `tests/` holds offline tests, and
   `examples/` contains executable examples; the package ships its own `uv.lock`, `py.typed`, and
   `LICENSE`.
-- Required tools: uv `>=0.7.13`, PowerShell 7, Git, Node.js 22+ (Pyright wrapper), and the package
-  dev group's Black/isort/Ruff/Pyright/pytest.
-- The package quality gate runs Black/isort, Ruff, Pyright strict, pytest, wheel/sdist, isolated
-  installation, `pip check`, and isolated import. Offline tests use no real keys and connect to no
-  external service.
+- Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
+  Offline tests use no real keys and connect to no external service.
 
 ## Release and versioning
 
 This package uses an independent version and independent wheel/sdist; it is not implicitly released
-with other Distributions. The current version is `0.0.1.dev0` and is unpublished; publication requires the
-repository quality gates, independent review, and separate publication authorization. Breaking
-public API changes should update version, documentation, and compatibility notes and rerun package
-and repository gates.
+with other Distributions. The current version is `0.0.1.dev0` and is unpublished; publication
+requires independent review and separate publication authorization. Breaking
+public API changes should update version, documentation, and compatibility notes and rerun
+the relevant tests.
 
 ## Maintenance and contribution
 
-This package is owned by the SpawnJoin repository maintainers; changes follow `AGENTS.md`,
-[package boundaries](../../../docs/architecture/package-boundaries.md), and
-[ADR-0010](../../../docs/decisions/agent/0010-deepagents-product-boundary.md). New capabilities or
-public-contract changes use the Feature delivery route; defects use Bugfix; pure documentation or
-mechanical changes use Lightweight. Before committing, provide quality, standards, and review evidence
-bound to the current diff.
+This package is owned by the SpawnJoin repository maintainers; changes follow the
+[package boundaries](../../../docs/architecture/package-boundaries.md) and
+[ADR-0010](../../../docs/decisions/agent/0010-deepagents-product-boundary.md).
+Public-contract changes require synchronized tests, bilingual documentation, and compatibility notes.
 
 ## Related documentation
 
 - [ADR-0010: DeepAgents product boundary](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)
 - [ADR-0014: DeepAgents P1 capability boundary](../../../docs/decisions/agent/0014-deepagents-p1-capabilities.md)
 - [Package boundaries](../../../docs/architecture/package-boundaries.md)
-- [Repository map](../../../docs/architecture/repository-map.md)
-- [Quality gates](../../../docs/development/quality-gates.md)
 
 ## License
 

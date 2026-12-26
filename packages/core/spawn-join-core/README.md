@@ -68,19 +68,14 @@ uv run --locked --directory packages/core/spawn-join-core python -c "import spaw
 
 ```powershell
 uv lock --check --directory packages/core/spawn-join-core
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-core
 ```
 
-质量命令执行 Black、isort、Ruff、Pyright strict、pytest、wheel/sdist、隔离安装、
-`pip check` 和隔离导入检查。
+开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
 
 ## 维护与发布
 
-本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。公共能力必须先通过 Feature 交付路由
-说明复用理由、依赖方向和验证方式；新增或删除模块时同步测试、包边界和仓库文档。变更遵循
-[贡献规则](../../../AGENTS.md) 和
-[质量前置条件](../../../docs/development/quality-gates.md#prerequisites)。本包使用独立版本号，
-当前 `0.0.1.dev0` 尚未发布；发布需要单独授权，当前没有自动发布或包级 changelog。
+本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。新增或删除模块时同步测试、包边界和仓库文档。
+本包使用独立版本号，当前 `0.0.1.dev0` 尚未发布；发布需要单独授权，当前没有自动发布或包级 changelog。
 
 ## 许可证
 

@@ -107,7 +107,7 @@ stdio/Streamable HTTP、必需/可选失败、命名工具集、宿主显式持�
 - `test_mcp_host.py`：无配置/有配置、extra 缺失、工具集、默认 gated、auto-approve、
   可选/必需失败、清理、脱敏；
 - fixture MCP server：stdio 工具调用、批准/拒绝、degraded；
-- `quality.ps1` 的 `[mcp]` extra 安装/导入探针；
+- `[mcp]` extra 安装/导入探针；
 - 端到端：chat 中调用 MCP 工具并审批。
 
 实现与证据将在本 Feature 的后续阶段补充；本 ADR 不把计划写成已验证结果。

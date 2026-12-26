@@ -665,11 +665,10 @@ read in the original domain-construction order to preserve the first error for m
 ```powershell
 uv lock --check --directory packages/infra/llm-provider-langchain
 uv sync --locked --directory packages/infra/llm-provider-langchain
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langchain
 ```
 
-The quality command includes Black, isort, Ruff, Pyright strict, pytest, isolated build/install,
-and import checks. Default tests cover model construction, configuration parsing, and offline request
+Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
+Default tests cover model construction, configuration parsing, and offline request
 conversion; they use no network and no real credentials.
 
 When adding a protocol or option, maintainers must:
@@ -679,8 +678,7 @@ When adding a protocol or option, maintainers must:
    [`factory.py`](src/spawn_join_llm_provider_langchain/factory.py);
 3. add regressions in [`test_factory.py`](tests/test_factory.py) and
    [`test_public_api.py`](tests/test_public_api.py);
-4. check [package boundaries](../../../docs/architecture/package-boundaries.md),
-   [quality gates](../../../docs/development/quality-gates.md), and
+4. check [package boundaries](../../../docs/architecture/package-boundaries.md) and
    [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md) for
    consistency.
 
@@ -703,8 +701,7 @@ See [LICENSE](LICENSE).
 
 Owned by the SpawnJoin repository maintainers (author: Yan Zhiwei). Source lives in
 `src/spawn_join_llm_provider_langchain/`; `tests/` contains offline contracts and fixtures.
-Use PowerShell 7, uv 0.7.13+, Git, and Node.js 22+ for the quality gate. Follow
-[contributor rules](../../../AGENTS.md); report issues with a minimal configuration without
-credentials. This package is versioned independently and is not published; release automation
+Development requires uv 0.7.13+ and Python 3.11+. Report issues with a minimal configuration
+without credentials. This package is versioned independently and is not published; release automation
 is not configured. Public API changes require synchronized tests, both README languages,
 compatibility notes, and explicit release authorization.
