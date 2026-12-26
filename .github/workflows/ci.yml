@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: spawn-join-core
+            path: packages/core/spawn-join-core
+            extra: ''
+          - package: spawn-join-common
+            path: packages/core/common
+            extra: ''
+          - package: spawn-join-llm-provider
+            path: packages/core/llm-provider
+            extra: ''
+          - package: spawn-join-llm-provider-langchain
+            path: packages/infra/llm-provider-langchain
+            extra: ''
+          - package: spawn-join-llm-channel
+            path: packages/infra/llm-channel
+            extra: ''
+          - package: spawn-join-llm-model-sync
+            path: packages/infra/llm-model-sync
+            extra: ''
+          - package: spawn-join-agent-deepagents
+            path: packages/infra/agent-deepagents
+            extra: '--extra mcp'
+          - package: spawn-join-agent-work
+            path: packages/infra/agent-work
+            extra: ''
+          - package: spawn-join-personal-agent
+            path: packages/apps/personal-agent
+            extra: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: '0.13.5'
+          enable-cache: true
+          cache-dependency-glob: 'packages/**/uv.lock'
+      - name: Run package tests
+        run: |
+          uv sync --locked ${{ matrix.extra }} --directory "${{ matrix.path }}"
+          uv run --locked --no-sync --directory "${{ matrix.path }}" pytest -q
