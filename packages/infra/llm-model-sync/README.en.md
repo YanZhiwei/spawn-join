@@ -28,7 +28,7 @@ Version `0.0.1.dev0`, early development; Python `>=3.11`. Runtime dependencies a
 
 This package belongs to the SpawnJoin monorepo and is not published to PyPI. It is a maintenance
 tool, not a runtime dependency of the LangChain adapter package. See
-[ADR-0009](../../../docs/decisions/llm-provider/0009-model-metadata-and-sync.md) for the long-term
+ADR-0009 for the long-term
 boundary.
 
 ## Users: installation and daily operations

@@ -42,9 +42,9 @@ published to PyPI. Core is currently a scaffold.
 | [spawn-join-core](packages/core/spawn-join-core/README.en.md) | Shared foundations; currently a scaffold with no callable public API | `__version__` |
 
 Applications compose the channel, adapter, and agent packages. Framework types stay in the adapters;
-Core, the LLM protocol package, and the channel package do not depend on LangChain. See
-[package boundaries](docs/architecture/package-boundaries.md) for dependency ownership; the
-complete package list is under `packages/`.
+Core, the LLM protocol package, and the channel package do not depend on LangChain. Dependency
+ownership is declared in each package's `pyproject.toml`; the complete package list is under
+`packages/`.
 
 ## Quick start
 
@@ -114,9 +114,7 @@ host-owned tools, persistence, and recovery.
 | Configure thinking parameters | [Thinking and reasoning effort](packages/infra/llm-provider-langchain/README.en.md#thinking-and-reasoning-effort) |
 | Synchronize pricing and capability metadata | [Model metadata synchronization](packages/infra/llm-model-sync/README.en.md) |
 | Compose supervisors and workers | [DeepAgents product assembly](packages/infra/agent-deepagents/README.en.md) |
-| Understand the architecture | [Package boundaries](docs/architecture/package-boundaries.md) · [ADR index](docs/decisions/README.en.md#decision-index) |
-| Reuse durable work lifecycle | [Agent Work package-boundary ADR](docs/decisions/engineering/0018-agent-work-package-boundary.md) |
-| Configure multiple MCP peers and toolsets | [Agent MCP usage](packages/infra/agent-deepagents/README.en.md#installation) · [MCP resource ADR](docs/decisions/agent/0017-mcp-product-integration.md) |
+| Configure multiple MCP peers and toolsets | [Agent MCP usage](packages/infra/agent-deepagents/README.en.md#installation) |
 
 ## Development
 
@@ -147,8 +145,7 @@ contributors can report a reproducible problem through
 runtime versions, and a minimal example without credentials.
 
 Follow each package README for development and verification, and keep `README.md` (Chinese
-default) and `README.en.md` synchronized in the same change. Long-lived decisions belong in
-[ADRs](docs/decisions/README.en.md).
+default) and `README.en.md` synchronized in the same change.
 
 ## License
 

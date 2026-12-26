@@ -7,13 +7,13 @@ a goal and the host can process due tasks in the authorized workspace, pause
 for approval, and report the result. After a restart it can resume tasks and
 approvals from the same data directory. The host composes DeepAgents, model
 adapters, and agent-work and owns the CLI, scheduling loop, and approval
-records. See the [v1 host boundary](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md).
+records. See the v1 host boundary.
 
 When switching from an earlier version, install and run `spawn-join-personal-agent`
 and import `spawn_join_personal_agent` in Python. The new default is
 `spawn-join/personal-agent` under the platform data directory. The old entry
 points are retired. Existing data stays in its original location without
-automatic migration. See the [naming decision](../../../docs/decisions/agent/0019-personal-agent-identity.md).
+automatic migration. See the naming decision.
 
 **Why you need it.** Building a "personal agent" directly on
 DeepAgents/LangGraph runs into the same host problems every time:
@@ -1142,16 +1142,16 @@ and compatibility notes, and re-run the relevant tests.
 ## Maintenance and contributing
 
 This package is owned by the SpawnJoin repository maintainers; changes
-follow the [package boundaries](../../../docs/architecture/package-boundaries.md)
-and [ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md).
+follow the package boundaries
+and ADR-0015.
 Public-contract changes require synchronized tests, bilingual documentation, and
 compatibility notes.
 
 ## Related documentation
 
-- [ADR-0015: personal assistant host boundary and persistence baseline](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)
-- [ADR-0010: DeepAgents product boundary](../../../docs/decisions/agent/0010-deepagents-product-boundary.md) (assembly-package contract)
-- [Package boundaries](../../../docs/architecture/package-boundaries.md)
+- ADR-0015: personal assistant host boundary and persistence baseline
+- ADR-0010: DeepAgents product boundary (assembly-package contract)
+- Package boundaries
 
 ## License
 
