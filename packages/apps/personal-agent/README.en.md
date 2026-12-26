@@ -1012,9 +1012,8 @@ an explicit `--root` still overrides the CLI default.
 
 - Python `>=3.11`; the DeepAgents lock is owned by the assembly package
   (`>=0.7.32,<0.8`).
-- **Memory (langmem, `BaseStore`, embeddings, memory files) is out of scope
-  for v1**; the `SupervisorSpec.store`/`memory` pass-through seam is
-  reserved for a later discussion (ADR-0015).
+- Memory uses Markdown files and version history in the host workspace. The
+  package does not integrate langmem, an external `BaseStore`, or embeddings.
 - Single-writer assumption: one host process per data directory at a time;
   concurrent multi-process access to the same SQLite is unsupported.
 - Callers must consume `astream(stream_mode="updates")` to completion before
@@ -1022,7 +1021,7 @@ an explicit `--root` still overrides the CLI default.
   internally; breaking early interrupts the underlying run's checkpointing).
 - No multi-tenancy/auth/billing, IM channels, web UI, MCP server,
   container/remote sandbox, or Postgres deployment; production migration is
-  documented as seams only (ADR-0015).
+  documented as seams only ([ADR-0015](../../../docs/decisions/README.md#历史参考)).
 
 ## Architecture and module boundaries (maintainer view)
 
@@ -1095,8 +1094,8 @@ approve:
 - **Host tools**: `SupervisorSpec.tools` stays empty by default; adding host
   tools is this package's assembly concern and must declare their approval
   policy (`interrupt_on`) at the same time.
-- **Storage migration**: the three SQLite files are the persistence interface;
-  the Postgres migration is seam documentation only (ADR-0015) and the runtime
+- **Storage migration**: the SQLite databases in `data/` and the workspace files are the persistence boundary;
+  the Postgres migration is seam documentation only ([ADR-0015](../../../docs/decisions/README.md#历史参考)) and the runtime
   never depends on a cloud service.
 
 ### Test layout
@@ -1142,16 +1141,15 @@ and compatibility notes, and re-run the relevant tests.
 ## Maintenance and contributing
 
 This package is owned by the SpawnJoin repository maintainers; changes
-follow the package boundaries
-and ADR-0015.
+follow the [current architecture boundaries](../../../docs/architecture/boundaries.md).
 Public-contract changes require synchronized tests, bilingual documentation, and
 compatibility notes.
 
 ## Related documentation
 
-- ADR-0015: personal assistant host boundary and persistence baseline
-- ADR-0010: DeepAgents product boundary (assembly-package contract)
-- Package boundaries
+- [ADR-0015](../../../docs/decisions/README.md#历史参考): personal assistant host boundary and persistence baseline
+- [ADR-0010](../../../docs/decisions/README.md#历史参考): DeepAgents product boundary (assembly-package contract)
+- [Current architecture boundaries](../../../docs/architecture/boundaries.md)
 
 ## License
 

@@ -333,8 +333,7 @@ validation dependency; no LangChain, Provider SDK, or network/file side effect i
 Constraints:
 
 - These types describe facts only; they do not participate in protocol selection, routing,
-  degradation, or capability negotiation. They are not the runtime `ModelCapabilities` abstraction
-  forbidden by ADR-0006.
+  degradation, or capability negotiation. See [ADR-0006](../../../docs/decisions/README.md#历史参考) for the original design context.
 - Prices use rate lists with `modality`, `direction`, `unit`, and `amount`; amounts must be finite
   and non-negative, units must be explicit, and optional long-context tiers are supported.
 - Snapshot documents accept `schema_version: 1` only; unknown fields, unknown enums, and duplicate
@@ -344,8 +343,7 @@ Constraints:
 - This package reads no files and accesses no network; snapshot files and sync commands belong to
   `spawn-join-llm-model-sync`.
 
-See ADR-0009 for the
-long-term boundary.
+See [ADR-0009](../../../docs/decisions/README.md#历史参考) for the historical design context.
 
 ### Complete example: parse a snapshot and override metadata
 
@@ -447,9 +445,7 @@ When changing public API, maintainers must:
 1. update `src/spawn_join_llm_provider/` and the corresponding tests;
 2. synchronize exact exports in [`__init__.py`](src/spawn_join_llm_provider/__init__.py) and
    [`test_public_api.py`](tests/test_public_api.py);
-3. check package boundaries and
-   ADR-0006 for
-   consistency.
+3. check the [current architecture boundaries](../../../docs/architecture/boundaries.md) for consistency.
 
 ## Related packages
 

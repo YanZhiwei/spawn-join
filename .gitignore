@@ -30,3 +30,15 @@ pip-wheel-metadata/
 
 # pyproject.toml, uv.lock, .python-version, and uv.toml are project inputs;
 # keep them visible to Git when a Distribution uses them.
+
+# Machine-local Spec Kit installer state
+/.specify/.workflow-install.lock
+/.specify/extensions/.cache/
+/.specify/workflows/.cache/
+
+# BEGIN Spec Kit Delivery
+/.specify/workflows/runs/
+/specs/
+/.specify/bugs/
+/.specify/delivery/
+# END Spec Kit Delivery

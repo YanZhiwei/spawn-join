@@ -1,0 +1,11 @@
+# Keep Spec Kit manifest hashes stable on Windows and Linux.
+.opencode/commands/** text=auto eol=lf
+.specify/** text=auto eol=lf
+.github/pull_request_template.md text eol=lf
+
+# The vendored license uses CRLF. Preserve its bytes and accept its line endings.
+.specify/extensions/delivery/templates/skill-resources/playwright-cli/LICENSE whitespace=cr-at-eol
+
+# BEGIN Spec Kit Delivery byte policy
+.specify/extensions/delivery/templates/skill-resources/** -text
+# END Spec Kit Delivery byte policy

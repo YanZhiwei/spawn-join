@@ -27,9 +27,7 @@ Version `0.0.1.dev0`, early development; Python `>=3.11`. Runtime dependencies a
 `spawn-join-llm-provider`, `spawn-join-common`, `platformdirs`, and `PyYAML`.
 
 This package belongs to the SpawnJoin monorepo and is not published to PyPI. It is a maintenance
-tool, not a runtime dependency of the LangChain adapter package. See
-ADR-0009 for the long-term
-boundary.
+tool, not a runtime dependency of the LangChain adapter package. See [ADR-0009](../../../docs/decisions/README.md#历史参考) for the historical design context.
 
 ## Users: installation and daily operations
 

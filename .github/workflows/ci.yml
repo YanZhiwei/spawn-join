@@ -65,6 +65,12 @@ jobs:
         run: |
           uv sync --locked ${{ matrix.extra }} --directory "${{ matrix.path }}"
           uv run --locked --no-sync --directory "${{ matrix.path }}" pytest -q
+      - name: Test Personal Agent with MCP enabled
+        if: ${{ matrix.package == 'spawn-join-personal-agent' }}
+        run: |
+          uv sync --locked --extra mcp --directory "${{ matrix.path }}"
+          uv run --locked --no-sync --directory "${{ matrix.path }}" python -c "import fastmcp, mcp, langchain.mcp"
+          uv run --locked --no-sync --directory "${{ matrix.path }}" pytest -q tests/test_mcp_host.py
 
   quality-gate:
     name: Quality Gate

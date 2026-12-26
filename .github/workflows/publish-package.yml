@@ -60,10 +60,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: 'packages/**/uv.lock'
 
-      - name: Verify and build in dependency order
+      - name: Build and verify distributions in dependency order
         env:
           SELECTED_PACKAGE: ${{ inputs.package }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $packages = [ordered]@{
             'spawn-join-core' = 'packages/core/spawn-join-core'
             'spawn-join-common' = 'packages/core/common'
@@ -89,10 +91,27 @@ jobs:
             $directory = $packages[$package]
             Write-Host "Checking $package in $directory"
             uv lock --check --directory $directory
-            uv sync --locked --directory $directory
             $output = Join-Path $distRoot $package
             New-Item -ItemType Directory -Path $output -Force | Out-Null
             uv build --no-sources --out-dir $output --directory $directory
+
+            $wheels = @(Get-ChildItem -LiteralPath $output -Filter '*.whl' -File)
+            if ($wheels.Count -ne 1) { throw "Expected one wheel for $package." }
+            $env:UV_PROJECT_ENVIRONMENT = Join-Path $env:RUNNER_TEMP "spawn-join-wheel-$package"
+            uv sync --locked --no-dev --no-install-project --no-editable --directory $directory
+            uv pip install --python $env:UV_PROJECT_ENVIRONMENT --no-deps $wheels[0].FullName
+            uv pip check --python $env:UV_PROJECT_ENVIRONMENT
+
+            $module = $package.Replace('-', '_')
+            uv run --locked --no-sync --directory $directory python -I -c 'import importlib, sys; importlib.import_module(sys.argv[1])' $module
+            switch ($package) {
+              'spawn-join-personal-agent' {
+                uv run --locked --no-sync --directory $directory spawn-join-personal-agent --help
+              }
+              'spawn-join-llm-model-sync' {
+                uv run --locked --no-sync --directory $directory spawn-join-model-sync sources --json
+              }
+            }
           }
           Write-Host "Artifacts:"
           Get-ChildItem $distRoot -Recurse -File | ForEach-Object { Write-Host $_.FullName }

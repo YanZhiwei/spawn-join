@@ -843,15 +843,14 @@ the relevant tests.
 ## Maintenance and contribution
 
 This package is owned by the SpawnJoin repository maintainers; changes follow the
-package boundaries and
-ADR-0010.
+the [current architecture boundaries](../../../docs/architecture/boundaries.md).
 Public-contract changes require synchronized tests, bilingual documentation, and compatibility notes.
 
 ## Related documentation
 
-- ADR-0010: DeepAgents product boundary
-- ADR-0014: DeepAgents P1 capability boundary
-- Package boundaries
+- [ADR-0010](../../../docs/decisions/README.md#历史参考): DeepAgents product boundary
+- [ADR-0014](../../../docs/decisions/README.md#历史参考): DeepAgents P1 capability boundary
+- [Current architecture boundaries](../../../docs/architecture/boundaries.md)
 
 ## License
 

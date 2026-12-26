@@ -7,7 +7,7 @@
 SpawnJoin 将公共输入读取与校验、类型化模型配置、LangChain 模型构造、模型元数据同步和
 受控 Agent 装配放在同一个 monorepo 中。按需选择包，每个包独立管理依赖、锁文件、测试和构建边界。
 
-**状态：**早期开发（`0.1.0`） · **Python：**3.11+ · **许可证：**专有软件
+**状态：**早期开发，各包独立版本化 · **Python：**3.11+ · **许可证：**专有软件
 （[条款](LICENSE)）。这些包面向获授权的私有项目，尚未发布到 PyPI；Core 当前为骨架。
 
 [快速开始](#快速开始) · [选择包](#选择包) · [文档导航](#文档导航) ·
@@ -108,6 +108,7 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/basi
 | 同步价格与能力元数据 | [模型元数据同步](packages/infra/llm-model-sync/README.md) |
 | 组合 supervisor 与 worker | [DeepAgents 产品装配](packages/infra/agent-deepagents/README.md) |
 | 配置多个 MCP 与工具集 | [Agent MCP 用法](packages/infra/agent-deepagents/README.md#安装) |
+| 项目治理、架构与交付约束 | [文档索引](docs/README.md)、[Agent 治理入口](AGENTS.md) |
 
 ## 本地开发
 
@@ -125,8 +126,8 @@ uv run --locked --directory packages/infra/llm-provider-langchain pytest -q
 - 模型工厂不推断 Provider 能力，也不自动切换协议。
 - 受控委派仅支持异步执行；持久化、业务权限和外部资源生命周期由宿主管理。
 - Core 为骨架，当前没有 database Distribution。
-- 各包独立版本化，`0.x` 阶段公共 API 仍可能变化；本地开发使用仓库锁文件。
-  当前未配置包 Registry 和自动发布流水线。
+- 各包独立版本化，`0.x` 阶段公共 API 仍可能变化。本地开发使用仓库锁文件。
+  维护者可手动触发 GitHub Actions，将分发物上传到 GitHub Releases 并更新 GitHub Pages 上的 PEP 503 索引。见 [发布验收](docs/development/quality-gates.md#4-ci-与已知限制)。
 
 ## 参与贡献
 

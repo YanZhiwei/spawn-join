@@ -1,0 +1,33 @@
+schema_version: "1.0"
+# ephemeral keeps specs/, .specify/bugs/, and Delivery scratch files local.
+# Durable ADRs and project rules remain shared; tracked permits shared work artifacts.
+artifact_policy: ephemeral
+issue_tracker: github
+context_files:
+  - AGENTS.md
+  - .specify/memory/constitution.md
+  - docs/architecture/boundaries.md
+  - docs/development/quality-gates.md
+adr_directories: [docs/decisions]
+docs_sync: auto
+# Optional methods inside existing phases. Builtin requires no external skills or
+# extra model round. Explicit skill providers use reviewed local resources only.
+method_adapters:
+  design: {provider: builtin}
+  diagnose: {provider: builtin}
+  review: {provider: builtin}
+# Native owners are the default. Optional external bindings use skill-routes.opt-in.yml.
+skill_routes:
+  implement:
+    provider: builtin
+  test:
+    provider: builtin
+  simplify:
+    provider: builtin
+  observe:
+    provider: builtin
+# Use the project-owned repository PR template installed from Delivery v0.13.0.
+pull_request_template: .github/pull_request_template.md
+# Bootstrap may copy the packaged default with approval if no template exists.
+# Future Sync runs use the project template at the path above.
+install_pull_request_template: true

@@ -788,15 +788,14 @@ uv sync --locked --extra mcp --directory packages/infra/agent-deepagents
 ## 维护与贡献
 
 本包由 SpawnJoin 仓库维护者拥有；变更遵循
-包边界 和
-ADR-0010。
+[当前架构边界](../../../docs/architecture/boundaries.md)。
 公共契约变更需同步测试、双语文档和兼容性说明。
 
 ## 相关文档
 
-- ADR-0010：DeepAgents 产品边界
-- ADR-0014：DeepAgents 官方 P1 能力的公共边界
-- 包边界
+- [ADR-0010](../../../docs/decisions/README.md#历史参考)：DeepAgents 产品边界
+- [ADR-0014](../../../docs/decisions/README.md#历史参考)：DeepAgents 官方 P1 能力的公共边界
+- [当前架构边界](../../../docs/architecture/boundaries.md)
 
 ## 许可证
 
