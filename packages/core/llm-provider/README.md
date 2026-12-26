@@ -331,7 +331,7 @@ Pydantic 是通用校验依赖，不引入 LangChain、Provider SDK 或网络/�
   `spawn-join-llm-model-sync`。
 
 长期边界见
-[ADR-0009](../../../docs/decisions/llm-provider/0009-model-metadata-and-sync.md)。
+ADR-0009。
 
 ### 完整示例：解析快照与覆盖元数据
 
@@ -429,9 +429,9 @@ uv sync --locked --directory packages/core/llm-provider
 2. 同步更新 [`__init__.py`](src/spawn_join_llm_provider/__init__.py) 和
    [`test_public_api.py`](tests/test_public_api.py) 中的精确导出；
 3. 检查
-   [包边界](../../../docs/architecture/package-boundaries.md)
+   包边界
    和
-   [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md)
+   ADR-0006
    是否仍然一致。
 
 ## 相关包

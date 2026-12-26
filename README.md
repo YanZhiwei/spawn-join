@@ -39,7 +39,7 @@ SpawnJoin 将公共输入读取与校验、类型化模型配置、LangChain 模
 | [spawn-join-core](packages/core/spawn-join-core/README.md) | 共享基础；当前为骨架，无可调用的公共 API | `__version__` |
 
 应用组合 channel、适配包和 Agent 包；框架类型留在适配层，Core、LLM 协议包和 channel 包不依赖 LangChain。
-依赖归属见[包边界](docs/architecture/package-boundaries.md)，完整包列表见 `packages/` 目录。
+依赖归属见各包 `pyproject.toml`，完整包列表见 `packages/` 目录。
 
 ## 快速开始
 
@@ -107,9 +107,7 @@ uv run --locked --directory packages/infra/agent-deepagents python examples/basi
 | 配置模型思考参数 | [思考与思考强度](packages/infra/llm-provider-langchain/README.md#思考与思考强度) |
 | 同步价格与能力元数据 | [模型元数据同步](packages/infra/llm-model-sync/README.md) |
 | 组合 supervisor 与 worker | [DeepAgents 产品装配](packages/infra/agent-deepagents/README.md) |
-| 配置多个 MCP 与工具集 | [Agent MCP 用法](packages/infra/agent-deepagents/README.md#安装) · [MCP 资源边界 ADR](docs/decisions/agent/0017-mcp-product-integration.md) |
-| 理解架构 | [包边界](docs/architecture/package-boundaries.md) · [ADR 入口](docs/decisions/README.md#决策索引) |
-| 复用长任务生命周期 | [Agent Work 包边界 ADR](docs/decisions/engineering/0018-agent-work-package-boundary.md) |
+| 配置多个 MCP 与工具集 | [Agent MCP 用法](packages/infra/agent-deepagents/README.md#安装) |
 
 ## 本地开发
 
@@ -137,8 +135,7 @@ SpawnJoin 由仓库维护者维护，包作者为 Yan Zhiwei。获授权的贡�
 运行时版本和不含凭据的最小示例。
 
 遵循各包 README 中的开发与验证说明；同一次变更同步维护
-`README.md`（默认中文）与 `README.en.md`。长期架构决策放入
-[ADR](docs/decisions/README.md)。
+`README.md`（默认中文）与 `README.en.md`。
 
 ## 许可证
 

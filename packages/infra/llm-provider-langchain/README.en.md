@@ -678,8 +678,8 @@ When adding a protocol or option, maintainers must:
    [`factory.py`](src/spawn_join_llm_provider_langchain/factory.py);
 3. add regressions in [`test_factory.py`](tests/test_factory.py) and
    [`test_public_api.py`](tests/test_public_api.py);
-4. check [package boundaries](../../../docs/architecture/package-boundaries.md) and
-   [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md) for
+4. check package boundaries and
+   ADR-0006 for
    consistency.
 
 ## Related packages

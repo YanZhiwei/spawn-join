@@ -344,7 +344,7 @@ Constraints:
 - This package reads no files and accesses no network; snapshot files and sync commands belong to
   `spawn-join-llm-model-sync`.
 
-See [ADR-0009](../../../docs/decisions/llm-provider/0009-model-metadata-and-sync.md) for the
+See ADR-0009 for the
 long-term boundary.
 
 ### Complete example: parse a snapshot and override metadata
@@ -447,8 +447,8 @@ When changing public API, maintainers must:
 1. update `src/spawn_join_llm_provider/` and the corresponding tests;
 2. synchronize exact exports in [`__init__.py`](src/spawn_join_llm_provider/__init__.py) and
    [`test_public_api.py`](tests/test_public_api.py);
-3. check [package boundaries](../../../docs/architecture/package-boundaries.md) and
-   [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md) for
+3. check package boundaries and
+   ADR-0006 for
    consistency.
 
 ## Related packages

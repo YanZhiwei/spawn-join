@@ -6,11 +6,11 @@
 你可以提交目标，让它在授权的工作区内持续处理到期任务、在需要批准时暂停，再查看执行结果。
 重启后，宿主可以从同一数据目录恢复任务与审批。宿主组合 DeepAgents、模型适配器和
 agent-work，并拥有 CLI、调度循环和人工审批记录。v1 的能力边界见
-[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)。
+ADR-0015。
 
 从旧版切换时，请用 `spawn-join-personal-agent` 安装和启动，Python 导入改用
 `spawn_join_personal_agent`。新默认目录为平台数据目录下的 `spawn-join/personal-agent`。
-旧入口已退役，旧数据保留在原处，应用不自动迁移。见[命名决策](../../../docs/decisions/agent/0019-personal-agent-identity.md)。
+旧入口已退役，旧数据保留在原处，应用不自动迁移。见命名决策。
 
 **为什么需要它。** 直接在 DeepAgents/LangGraph 上搭一个"个人智能体"，很快会遇到一组
 反复出现的宿主问题：
@@ -1082,15 +1082,15 @@ uv run --locked --directory packages/apps/personal-agent pytest -q
 ## 维护与贡献
 
 本包由 SpawnJoin 仓库维护者拥有；变更遵循
-[包边界](../../../docs/architecture/package-boundaries.md) 和
-[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)。
+包边界 和
+ADR-0015。
 公共契约变更需同步测试、双语文档和兼容性说明。
 
 ## 相关文档
 
-- [ADR-0015：个人助理宿主边界与持久化基线](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)
-- [ADR-0010：DeepAgents 产品边界](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)（装配包契约）
-- [包边界](../../../docs/architecture/package-boundaries.md)
+- ADR-0015：个人助理宿主边界与持久化基线
+- ADR-0010：DeepAgents 产品边界（装配包契约）
+- 包边界
 
 ## 许可证
 

@@ -629,9 +629,9 @@ uv sync --locked --directory packages/infra/llm-provider-langchain
 3. 在 [`test_factory.py`](tests/test_factory.py) 和
    [`test_public_api.py`](tests/test_public_api.py) 增加回归；
 4. 检查
-   [包边界](../../../docs/architecture/package-boundaries.md)
+   包边界
    和
-   [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md)
+   ADR-0006
    是否仍然一致。
 
 ## 相关包
