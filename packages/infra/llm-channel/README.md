@@ -174,7 +174,6 @@ OpenAI-compatible 端点通常本身包含 `/v1`。显式 `api_key` 也会经过
 ```powershell
 uv lock --check --directory packages/infra/llm-channel
 uv sync --locked --directory packages/infra/llm-channel
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-channel
 ```
 
 默认真实 Provider 测试会 skip。显式启用：
@@ -185,7 +184,7 @@ $env:OPENAI_API_KEY = "..."
 uv run --locked --project packages/infra/llm-channel pytest packages/infra/llm-channel/tests/test_live.py -q
 ```
 
-无凭据时 skip 不等于通过；交付报告会明确标记未执行。
+无凭据时 skip 不等于通过；验证报告应明确标记未执行。
 
 ## 设计边界
 
@@ -207,11 +206,9 @@ uv run --locked --project packages/infra/llm-channel pytest packages/infra/llm-c
 ## 发布、版本与维护
 
 本包版本独立管理，当前为 `0.0.1.dev0`，尚未发布，也未配置自动发布或包级 changelog；发布必须
-通过包级质量门、独立评审和单独授权。源码位于 `src/spawn_join_llm_channel/`，测试位于
+经过独立评审和单独授权。源码位于 `src/spawn_join_llm_channel/`，测试位于
 `tests/`，公共导出由 `tests/test_public_api.py` 固定。本包由 SpawnJoin 仓库维护者拥有，作者为
-Yan Zhiwei；变更遵循[贡献规则](../../../AGENTS.md) 和
-[质量前置条件](../../../docs/development/quality-gates.md#prerequisites)。报告连接问题时请提供
-脱敏的 `endpoint`、协议和错误类别，不要提供密钥。
+Yan Zhiwei。报告连接问题时请提供脱敏的 `endpoint`、协议和错误类别，不要提供密钥。
 
 ## 许可证
 

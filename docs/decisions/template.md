@@ -7,7 +7,7 @@
 - Decision owner: 待确认的维护者或角色
 - Accepted by / date: 未批准
 - Depends on: 无；有前置决策时添加相对链接
-- Related: 无；按需链接 Spec、设计说明和相关 ADR
+- Related: 无；按需链接设计说明和相关 ADR
 - Supersedes: 无
 - Superseded by: 无
 
@@ -36,8 +36,8 @@
 
 ## Verification and implementation status
 
-链接实际的测试、评审和 Harness evidence，标明实现状态、命令结果与未验证项。
-尚未执行时写明未执行，不用 Accepted 或技能安装状态代替验证。
+链接实际的测试、评审记录和验证结果，标明实现状态、命令结果与未验证项。
+尚未执行时写明未执行，不用 Accepted 状态代替验证。
 
 ## Revision history
 

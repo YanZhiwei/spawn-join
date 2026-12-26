@@ -153,7 +153,6 @@ instead cancel in-flight tasks and release recoverable leases.
 uv lock --check --directory packages/infra/agent-work
 uv sync --locked --directory packages/infra/agent-work
 uv run --directory packages/infra/agent-work pytest -q
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-agent-work
 ```
 
 Contract tests are parameterized over SQLite and InMemory; ZMQ tests use temporary/`inproc` endpoints.
@@ -175,12 +174,11 @@ Storage, notification, and executor concerns are separated from the public model
 ## Versioning and releases
 
 The current version is `0.0.1.dev0` and is not published to PyPI. A release is gated by the package
-`uv.lock`, quality gate, and the PR CI 9×3 matrix; change notes live in the repository release
+`uv.lock` and the PR CI 9×3 matrix; change notes live in the repository release
 record rather than being copied here. Phase 1 public APIs may change with feedback.
 
 ## Ownership, versioning, and license
 
 Maintainer: the SpawnJoin repository maintainers. The package is not published yet; version and
 compatibility follow the repository release record, and Phase 1 APIs may change with feedback.
-License: see [LICENSE](LICENSE) (LicenseRef-Proprietary). Contributions follow the repository
-root `AGENTS.md`.
+License: see [LICENSE](LICENSE) (LicenseRef-Proprietary).

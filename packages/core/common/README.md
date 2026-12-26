@@ -142,20 +142,17 @@ except ValueError as exc:
 ```powershell
 uv lock --check --directory packages/core/common
 uv sync --locked --directory packages/core/common
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-common
 ```
 
-统一入口显式使用仓库工具配置，执行 Black/isort、Ruff、Pyright strict、pytest、构建及基础/可选依赖两种隔离安装验证。
+开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
 
 包使用 `src/` layout，源码位于 `src/spawn_join_common/`，测试位于 `tests/`。默认运行时依赖保持为空；Pydantic 只在 `validation` extra 和开发测试环境中声明。
 
 ## 维护与发布
 
 公共能力必须保持领域无关、依赖方向单向，并在新增 API 时同步测试、双语文档和独立安装验证。
-本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei；变更遵循
-[贡献规则](../../../AGENTS.md) 和
-[质量前置条件](../../../docs/development/quality-gates.md#prerequisites)。当前包版本独立管理，
-`0.0.1.dev0` 尚未发布；发布需要单独授权，并且必须通过包级质量门和两种语言 README 检查。
+本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。当前包版本独立管理，
+`0.0.1.dev0` 尚未发布；发布需要单独授权，并同步维护两种语言 README。
 
 ## 许可证
 

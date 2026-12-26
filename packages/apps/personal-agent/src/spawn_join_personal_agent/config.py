@@ -5,8 +5,8 @@
 配置：模型认证保留在环境中，由 ``spawn-join-llm-provider-langchain``
 解析（ADR-0008 环境边界）。
 
-校验辅助函数有意接收 ``object``：它们在边界处收窄无类型的动态输入
-（Constitution IV），同时避免类型检查器对静态可证明的 isinstance
+校验辅助函数有意接收 ``object``：它们在边界处收窄无类型的动态输入，
+同时避免类型检查器对静态可证明的 isinstance
 调用报错。
 """
 

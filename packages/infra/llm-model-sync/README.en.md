@@ -264,9 +264,9 @@ snapshot schema, and runtime reading should not change for a new source.
 ### Quality and maintenance
 
 ```powershell
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-model-sync
-pwsh -NoProfile -File scripts/quality.ps1
-pwsh -NoProfile -File scripts/test-quality.ps1
+uv lock --check --directory packages/infra/llm-model-sync
+uv sync --locked --directory packages/infra/llm-model-sync
+uv run --locked --directory packages/infra/llm-model-sync pytest -q
 ```
 
 - Each Distribution uses an independent `.venv` and `uv.lock`; never create a root uv environment.
@@ -274,8 +274,6 @@ pwsh -NoProfile -File scripts/test-quality.ps1
   duplicating field-reading code across adapters; `spawn_join_llm_provider.parsing.FieldReader`
   is only the protocol package's compatibility entry for its own callers.
 - Cache and reports are not committed; only a reviewed `model-metadata.json` is committed.
-- ADR status is closed by independent review and `speckit.decision.finalize`; tool presence does not
-  prove review completion.
 
 See [LICENSE](LICENSE).
 
@@ -286,9 +284,7 @@ offline tests in `tests/`. The CLI is `spawn-join-model-sync`; use `--help` or `
 to inspect commands and registered sources. The public Python API is listed in
 [`__init__.py`](src/spawn_join_llm_model_sync/__init__.py).
 
-Owned by the SpawnJoin repository maintainers (author: Yan Zhiwei). Follow
-[contributor rules](../../../AGENTS.md) and [quality prerequisites](../../../docs/development/quality-gates.md#prerequisites)
-(PowerShell 7, uv 0.7.13+, Git, Node.js 22+). Report issues with source identity, exit code,
-and a redacted model-file example. Versions are independent; no automated release or
+Owned by the SpawnJoin repository maintainers (author: Yan Zhiwei). Report issues with source
+identity, exit code, and a redacted model-file example. Versions are independent; no automated release or
 package-specific changelog is configured. Releases require quality checks, both README
 languages, compatibility notes, and separate authorization.

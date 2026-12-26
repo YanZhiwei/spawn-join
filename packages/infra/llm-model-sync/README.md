@@ -246,9 +246,9 @@ demo/chat Demo Chat
 ### 质量与维护
 
 ```powershell
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-model-sync
-pwsh -NoProfile -File scripts/quality.ps1
-pwsh -NoProfile -File scripts/test-quality.ps1
+uv lock --check --directory packages/infra/llm-model-sync
+uv sync --locked --directory packages/infra/llm-model-sync
+uv run --locked --directory packages/infra/llm-model-sync pytest -q
 ```
 
 - 每个 Distribution 使用独立 `.venv` 和 `uv.lock`；不要创建根级 uv 环境。
@@ -256,7 +256,6 @@ pwsh -NoProfile -File scripts/test-quality.ps1
   复制字段读取代码；`spawn_join_llm_provider.parsing.FieldReader` 只是协议包为自身调用者
   保留的兼容入口。
 - 缓存和报告不提交；只提交经过审查的 `model-metadata.json`。
-- ADR 状态由独立评审和 `speckit.decision.finalize` 收口，工具存在不等于评审完成。
 
 许可证见 [LICENSE](LICENSE)。
 
@@ -266,8 +265,6 @@ pwsh -NoProfile -File scripts/test-quality.ps1
 `tests/`。CLI 名为 `spawn-join-model-sync`，使用 `--help` 或 `sources` 查看命令和注册源。
 公共 Python API 见 [`__init__.py`](src/spawn_join_llm_model_sync/__init__.py)。
 
-本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。遵循[贡献规则](../../../AGENTS.md)
-和[质量前置条件](../../../docs/development/quality-gates.md#prerequisites)
-（PowerShell 7、uv 0.7.13+、Git、Node.js 22+）。报告问题时提供源标识、退出码和脱敏模型文件
+本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。报告问题时提供源标识、退出码和脱敏模型文件
 示例。本包独立版本化，当前未配置自动发布或包级 changelog；发布需有质量检查、两种语言
 README、兼容性说明和单独授权。

@@ -617,10 +617,9 @@ helper 统一检查结构和严格值类型，再由 `_schema.py` 组装现有�
 ```powershell
 uv lock --check --directory packages/infra/llm-provider-langchain
 uv sync --locked --directory packages/infra/llm-provider-langchain
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langchain
 ```
 
-质量命令包含 Black、isort、Ruff、Pyright strict、pytest、隔离构建/安装和导入检查。
+开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
 默认测试覆盖模型构造、配置解析及离线请求转换，不访问网络，不使用真实凭据。
 
 维护者新增协议或选项时：
@@ -630,8 +629,7 @@ pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langc
 3. 在 [`test_factory.py`](tests/test_factory.py) 和
    [`test_public_api.py`](tests/test_public_api.py) 增加回归；
 4. 检查
-   [包边界](../../../docs/architecture/package-boundaries.md)、
-   [质量门说明](../../../docs/development/quality-gates.md)
+   [包边界](../../../docs/architecture/package-boundaries.md)
    和
    [ADR-0006](../../../docs/decisions/llm-provider/0006-langchain-first-llm-runtime.md)
    是否仍然一致。
@@ -652,7 +650,6 @@ pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langc
 
 本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。源码位于
 `src/spawn_join_llm_provider_langchain/`，`tests/` 保存离线契约测试和 fixture。
-质量门需要 PowerShell 7、uv 0.7.13+、Git 和 Node.js 22+。遵循
-[贡献规则](../../../AGENTS.md)，报告问题时提供不含凭据的最小配置。本包独立版本化，尚未
+开发需要 uv 0.7.13+ 和 Python 3.11+。报告问题时提供不含凭据的最小配置。本包独立版本化，尚未
 发布，也未配置自动发布。公共 API 变更需同步测试、两种语言 README、兼容性说明，并取得
 单独的发布授权。

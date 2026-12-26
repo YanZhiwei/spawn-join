@@ -857,7 +857,7 @@ assert report.resources.permissions.allow == 1
 - 数据：`data/work.db`、`data/schedules.db`、`data/approvals.db`、`data/threads.db`；记忆/技能位于 `workspace/memory/`、`workspace/skills/`。
 - 安全默认：`write_file`/`edit_file`/`delete` 与所有 MCP 工具 gated；`memory_write` 豁免；`--auto-approve-tool NAME` 可重复，启动时打印实际放宽列表。
 - 限制：单机单数据目录；无 Web UI/IM/RAG/MCP Server/多租户；不保存完整会话摘要；cron 使用本地墙钟 DST 语义。
-- 示例与测试：`examples/offline_mvp.py`、`examples/offline_schedule.py`、`examples/offline_mcp.py`；`uv run --locked --directory packages/apps/personal-agent pytest -q`；`pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent`。
+- 示例与测试：`examples/offline_mvp.py`、`examples/offline_schedule.py`、`examples/offline_mcp.py`；`uv run --locked --directory packages/apps/personal-agent pytest -q`。
 
 ## CLI
 
@@ -1056,46 +1056,41 @@ approve：
 - 端到端：`test_cli`（十子命令冒烟 + 稳定退出码）与 `test_e2e_offline`（US1–US4
   全链路；以受控 tmpdir 内文件计数断言副作用）。
 - 全部用例离线运行：不读真实密钥、不连接外部服务；新增行为必须先有失败
-  测试再实现（见仓库 `AGENTS.md`）。
+  测试再实现。
 
 ## 开发与验证
 
 ```powershell
 uv lock --check --directory packages/apps/personal-agent
 uv sync --locked --directory packages/apps/personal-agent
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent
+uv run --locked --directory packages/apps/personal-agent pytest -q
 ```
 
 - 布局：`src/spawn_join_personal_agent/` 是运行时源码，`tests/` 是离线
   离线契约测试，`examples/` 是可执行示例；包内自带 `uv.lock`、`py.typed`
   和 `LICENSE`。
-- 必需工具：uv `>=0.7.13`、PowerShell 7、Git、Node.js 22+（Pyright 包装器）。
-- 包级质量门执行 Black/isort、Ruff、Pyright strict、pytest、wheel/sdist、
-  隔离安装、`pip check` 和隔离导入。离线测试不读取真实密钥、不连接外部服务。
+- 开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。离线测试不读取真实密钥、不连接外部服务。
 - e2e 覆盖：accept→run→approve→report 全链路（含越界写守卫与硬杀恢复，
   断言以受控文件写入计副作用）。
 
 ## 发布与版本
 
 本包使用独立版本号和独立 wheel/sdist，不随其他 Distribution 隐式发布。当前版本
-`0.0.1.dev0`，尚未发布；发布必须经过仓库质量门、独立评审和单独的发布授权。公共 API 的
-破坏性变更应更新版本、文档和兼容性说明，并重新运行包级与仓库级门禁。
+`0.0.1.dev0`，尚未发布；发布必须经过独立评审和单独的发布授权。公共 API 的
+破坏性变更应更新版本、文档和兼容性说明，并重新运行相关测试。
 
 ## 维护与贡献
 
-本包由 SpawnJoin 仓库维护者拥有；变更遵循 `AGENTS.md`、
+本包由 SpawnJoin 仓库维护者拥有；变更遵循
 [包边界](../../../docs/architecture/package-boundaries.md) 和
 [ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)。
-新能力或公共契约变更走 Feature 交付路由；缺陷走 Bugfix；纯文档或机械改动走
-Lightweight。提交前必须提供与当前 diff 绑定的质量、标准和评审证据。
+公共契约变更需同步测试、双语文档和兼容性说明。
 
 ## 相关文档
 
 - [ADR-0015：个人助理宿主边界与持久化基线](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)
 - [ADR-0010：DeepAgents 产品边界](../../../docs/decisions/agent/0010-deepagents-product-boundary.md)（装配包契约）
 - [包边界](../../../docs/architecture/package-boundaries.md)
-- [仓库地图](../../../docs/architecture/repository-map.md)
-- [质量门说明](../../../docs/development/quality-gates.md)
 
 ## 许可证
 

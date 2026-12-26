@@ -437,11 +437,10 @@ generation and file writing belong to the sync tool.
 ```powershell
 uv lock --check --directory packages/core/llm-provider
 uv sync --locked --directory packages/core/llm-provider
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider
 ```
 
-The quality command includes Black, isort, Ruff, Pyright strict, pytest, isolated build/install,
-and import checks. Tests use no network and no real credentials by default.
+Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
+Tests use no network and no real credentials by default.
 
 When changing public API, maintainers must:
 
@@ -470,9 +469,8 @@ See [LICENSE](LICENSE).
 ## Maintenance and releases
 
 Owned by the SpawnJoin repository maintainers (author: Yan Zhiwei). Runtime source is in
-`src/spawn_join_llm_provider/`, with offline tests in `tests/`. The quality gate requires
-PowerShell 7, uv 0.7.13+, Git, and Node.js 22+; see [quality prerequisites](../../../docs/development/quality-gates.md#prerequisites).
-Follow [contributor rules](../../../AGENTS.md) and include a minimal reproducer when reporting
-configuration problems. This package is independently versioned and unpublished; no automated
+`src/spawn_join_llm_provider/`, with offline tests in `tests/`. Development requires uv 0.7.13+
+and Python 3.11+. Include a minimal reproducer when reporting configuration problems. This
+package is independently versioned and unpublished; no automated
 release or package-specific changelog is configured. Public-contract changes require tests,
 both README languages, compatibility notes, and separate release authorization.

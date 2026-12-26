@@ -15,20 +15,20 @@
 
 个人助理型 agent 需要"work 机制"与"受控执行"，这两项能力被 ADR-0010 刻意排除在 `spawn-join-agent-deepagents` 之外（"不把租户、授权、计费、产物台账、UI/事件协议、MCP Server、数据库或沙箱实现放入本包"），其重评触发条件明确包含"真实的跨进程委派或持久任务队列需求"。本决策即该触发条件命中后的归属与基线选择。
 
-已确认的需求事实（Delivery run `personal-assistant-20261121`，scope gate 三轮用户决策，2026-11-21）：
+已确认的需求事实（2026-11-21 三轮用户决策）：
 
 1. 单用户本地形态；入口为 CLI；
 2. 沙箱级别 v1 = 受限工作区 + `FilesystemPermission` 门禁，默认不暴露 shell 执行工具（参照 OpenClaw 的"默认宿主执行 + 策略先行"姿态）；
 3. 跨重启恢复引入 `langgraph-checkpoint-sqlite`（strict msgpack 白名单默认启用）；
 4. **记忆（langmem、`BaseStore`、embeddings、记忆文件开发）v1 全部排除**，后续单独讨论；接缝留位。
 
-仓库约束：`quality-config.yml` 的 `unprofiled_changed_paths: block` 要求新 Distribution 同步新增 quality profile；Constitution III 要求 ≥2 处稳定复用才提升共享抽象；Constitution V 要求推测性安全机制先获用户同意（已由 scope gate 满足）。
+仓库约束：新 Distribution 需保持独立依赖、测试与文档边界；共享抽象需在至少两处稳定复用后才提升；推测性安全机制需先获得用户同意。
 
 ## Options considered
 
 1. **不建包，以 examples 脚本验证闭环**：成本最低，但产品代码没有构建/测试/发布边界，违反 Distribution 为边界的仓库规则。拒绝。
-2. **新增单一宿主 Distribution `packages/apps/personal-assistant`**（采用）：一次固定成本（锁文件、CI、quality profile、双语 README），换明确的产品边界与可验证交付；work/sandbox 作为组合层内部模块，各自单一职责。
-3. **立即拆分 `spawn-join-agent-work` + `spawn-join-agent-sandbox` 独立包**：无第二个消费者，违反 Constitution III 提升条件；ADR-0010:181 的"第二个宿主"触发条件未出现。拒绝（当下），保留为提取路径（ADR-0018 已触发 `agent-work` 提取）。
+2. **新增单一宿主 Distribution `packages/apps/personal-assistant`**（采用）：一次固定成本（锁文件、CI、双语 README），换明确的产品边界与可验证交付；work/sandbox 作为组合层内部模块，各自单一职责。
+3. **立即拆分 `spawn-join-agent-work` + `spawn-join-agent-sandbox` 独立包**：无第二个消费者，违反共享抽象提升条件；ADR-0010:181 的"第二个宿主"触发条件未出现。拒绝（当下），保留为提取路径（ADR-0018 已触发 `agent-work` 提取）。
 
 ## Decision
 
@@ -47,7 +47,7 @@
    审批记录与 thread 状态分别由宿主 SQLite 与 `langgraph-checkpoint-sqlite` 的
    `AsyncSqliteSaver` 拥有（strict msgpack 反序列化白名单默认启用）。Phase 1 不为旧 `work.db`
    提供迁移，首次启动创建当前 schema。
-5. **记忆留位**：v1 不实现任何记忆能力；`SupervisorSpec.store`/`memory` 透传接缝保留，后续讨论（候选参照 langmem 证据已留档于 Delivery run packet）落地时不需要重构装配层。
+5. **记忆留位**：v1 不实现任何记忆能力；`SupervisorSpec.store`/`memory` 透传接缝保留，后续讨论（候选参照 langmem 证据已留档）落地时不需要重构装配层。
 6. **生产迁移接缝（只记录、不实现）**：checkpointer → `AsyncPostgresSaver`；work 表 → Postgres 迁移策略；均以接口抽象为界，v1 不交付迁移工具。
 
 明确不处理的相邻问题：多租户/授权/计费、IM 用户消息通道、Web UI、MCP Server、cron 丰富语法、embeddings、Postgres 部署。
@@ -78,7 +78,7 @@ CLI (accept|due|run|serve|report|approve)
 
 成本与限制：
 
-- 仓库第 8 个 Distribution 的固定成本（uv 锁、CI 矩阵、quality profile、双语 README、ADR 索引更新）；
+- 仓库第 8 个 Distribution 的固定成本（uv 锁、CI 矩阵、双语 README、ADR 索引更新）；
 - SQLite 单写者约束：多进程同时打开同一数据目录不支持（需显式检测或文档声明）；
 - 工作区文件 backend 非隔离边界，安全依赖权限门禁与"默认无 shell"（与 OpenClaw 同为默认非沙箱姿态，风险已被用户在 scope gate 接受）；
 - checkpointer 数据库包含序列化状态，反序列化风险由 strict msgpack 白名单缓解。
@@ -104,7 +104,7 @@ CLI (accept|due|run|serve|report|approve)
 验证覆盖：spec 全部 9 条 FR 与 US1–US4/SC-001..005（e2e 真实文件副作用）；幂等重放、
 硬杀恢复（attempts 递增且重跑一次）、批准/拒绝两路径（批准写入、拒绝不执行）、
 越界写守卫（即使批准也被拦截）、thread 断点续跑；Pyright strict、隔离构建/安装/导入、
-门禁回归 15 场景。实际命令、退出码和残余风险记录在 Delivery evidence 中，不在本 ADR 复制。
+门禁回归 15 场景。实际命令、退出码和残余风险记录在验证记录中，不在本 ADR 复制。
 
 残余限制（如实）：真实 Provider 网络路径未测（离线边界，ADR-0008 语义内）；
 本 run 为 accepted-self-review（用户在最终 review gate 明确接受）。

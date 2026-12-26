@@ -191,7 +191,6 @@ still closes it; shared-client ownership remains with the caller.
 ```powershell
 uv lock --check --directory packages/infra/llm-channel
 uv sync --locked --directory packages/infra/llm-channel
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-channel
 ```
 
 Live provider tests are skipped by default. Enable explicitly:
@@ -202,7 +201,7 @@ $env:OPENAI_API_KEY = "..."
 uv run --locked --project packages/infra/llm-channel pytest packages/infra/llm-channel/tests/test_live.py -q
 ```
 
-A skip is not a pass; delivery evidence marks it as unexecuted.
+A skip is not a pass; verification reports mark it as unexecuted.
 
 ## Design boundaries
 
@@ -227,14 +226,12 @@ A skip is not a pass; delivery evidence marks it as unexecuted.
 ## Release, versioning, and maintenance
 
 This package is versioned independently; it is currently `0.0.1.dev0`, unpublished, with no
-automated release or package changelog. Publication requires passing the package quality
-gate, independent review, and separate authorization. Source lives in
+automated release or package changelog. Publication requires independent review
+and separate authorization. Source lives in
 `src/spawn_join_llm_channel/`, tests in `tests/`, and `tests/test_public_api.py` fixes the
 public exports. The package is owned by the SpawnJoin repository maintainers; the author is
-Yan Zhiwei. Changes follow the [contribution rules](../../../AGENTS.md) and
-[quality prerequisites](../../../docs/development/quality-gates.md#prerequisites). When
-reporting a connection problem, provide the sanitized `endpoint`, protocol, and error
-category; never provide keys.
+Yan Zhiwei. When reporting a connection problem, provide the sanitized `endpoint`,
+protocol, and error category; never provide keys.
 
 ## License
 

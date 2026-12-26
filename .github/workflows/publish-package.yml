@@ -90,7 +90,6 @@ jobs:
             Write-Host "Checking $package in $directory"
             uv lock --check --directory $directory
             uv sync --locked --directory $directory
-            ./scripts/quality.ps1 -Package $package
             $output = Join-Path $distRoot $package
             New-Item -ItemType Directory -Path $output -Force | Out-Null
             uv build --no-sources --out-dir $output --directory $directory

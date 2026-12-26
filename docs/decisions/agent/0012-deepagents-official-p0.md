@@ -8,8 +8,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 仓库维护者 / 2026-11-26
 - Depends on: [ADR-0010](0010-deepagents-product-boundary.md)
-- Related: [包边界](../../architecture/package-boundaries.md)、
-  [仓库地图](../../architecture/repository-map.md)
+- Related: [包边界](../../architecture/package-boundaries.md)
 - Supersedes: 无
 - Superseded by: 无
 

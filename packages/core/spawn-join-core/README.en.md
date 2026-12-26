@@ -75,22 +75,16 @@ capabilities that are not implemented.
 
 ```powershell
 uv lock --check --directory packages/core/spawn-join-core
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-core
 ```
 
-The quality command runs Black, isort, Ruff, Pyright strict, pytest, wheel/sdist, isolated
-installation, `pip check`, and an isolated import check.
+Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
 
 ## Maintenance and releases
 
 This package is owned by the SpawnJoin repository maintainers; the author is Yan Zhiwei.
-Public capabilities must first pass the Feature delivery route with a documented reuse
-rationale, dependency direction, and verification method; synchronize tests, package
-boundaries, and repository docs when adding or removing modules. Changes follow the
-[contribution rules](../../../AGENTS.md) and
-[quality prerequisites](../../../docs/development/quality-gates.md#prerequisites). The
-package uses an independent version; `0.0.1.dev0` is unpublished. Publication requires separate
-authorization, and no automated release or package changelog is configured.
+Synchronize tests, package boundaries, and repository docs when adding or removing modules.
+The package uses an independent version; `0.0.1.dev0` is unpublished. Publication requires
+separate authorization, and no automated release or package changelog is configured.
 
 ## License
 

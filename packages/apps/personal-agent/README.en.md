@@ -1111,25 +1111,22 @@ approve:
   `test_e2e_offline` (US1–US4 through the real loop; side effects asserted by
   counting files inside a controlled tmpdir).
 - All cases run offline: no real secrets, no external services; new
-  behavior needs a failing test first (see the repository `AGENTS.md`).
+  behavior needs a failing test first.
 
 ## Development and verification
 
 ```powershell
 uv lock --check --directory packages/apps/personal-agent
 uv sync --locked --directory packages/apps/personal-agent
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent
+uv run --locked --directory packages/apps/personal-agent pytest -q
 ```
 
 - Layout: `src/spawn_join_personal_agent/` holds runtime sources;
   `tests/` holds offline contract tests; `examples/` holds runnable
   examples; the package carries its own `uv.lock`, `py.typed`, and
   `LICENSE`.
-- Required tools: uv `>=0.7.13`, PowerShell 7, Git, Node.js 22+ (Pyright
-  wrapper).
-- The package quality gate runs Black/isort, Ruff, Pyright strict, pytest,
-  wheel/sdist, isolated installation, `pip check`, and isolated import.
-  Offline tests never read real credentials or contact external services.
+- Development tools (Black/isort, Ruff, Pyright, pytest) are in the package
+  dev group. Offline tests never read real credentials or contact external services.
 - e2e coverage: the accept→run→approve→report loop including escape-write
   guardrails and hard-kill recovery (side effects counted via controlled
   file writes).
@@ -1138,29 +1135,23 @@ pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-personal-agent
 
 This package uses an independent version and independent wheel/sdist; it is
 not implicitly released with other Distributions. Current version `0.0.1.dev0`,
-not yet published; release requires the repository quality gate, independent
-review, and separate release authorization. Breaking public-API changes must
-update the version, documentation, and compatibility notes, and re-run the
-package-level and repository-level gates.
+not yet published; release requires independent review and separate release
+authorization. Breaking public-API changes must update the version, documentation,
+and compatibility notes, and re-run the relevant tests.
 
 ## Maintenance and contributing
 
 This package is owned by the SpawnJoin repository maintainers; changes
-follow `AGENTS.md`, the
-[package boundaries](../../../docs/architecture/package-boundaries.md), and
-[ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md).
-New capabilities or public-contract changes take the Feature delivery route;
-defects take Bugfix; documentation-only or mechanical changes take
-Lightweight. Commits must carry quality, standards, and review evidence
-bound to the current diff.
+follow the [package boundaries](../../../docs/architecture/package-boundaries.md)
+and [ADR-0015](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md).
+Public-contract changes require synchronized tests, bilingual documentation, and
+compatibility notes.
 
 ## Related documentation
 
 - [ADR-0015: personal assistant host boundary and persistence baseline](../../../docs/decisions/agent/0015-personal-assistant-host-boundary.md)
 - [ADR-0010: DeepAgents product boundary](../../../docs/decisions/agent/0010-deepagents-product-boundary.md) (assembly-package contract)
 - [Package boundaries](../../../docs/architecture/package-boundaries.md)
-- [Repository map](../../../docs/architecture/repository-map.md)
-- [Quality gates](../../../docs/development/quality-gates.md)
 
 ## License
 

@@ -7,7 +7,7 @@
 - Decision owner: 仓库维护者
 - Accepted by / date: 仓库维护者（设计批准）；2026-11-22
 - Depends on: [ADR-0006](../llm-provider/0006-langchain-first-llm-runtime.md)、[ADR-0010](0010-deepagents-product-boundary.md)
-- Related: [ADR-0015 个人助理宿主](0015-personal-assistant-host-boundary.md)、[包边界](../../architecture/package-boundaries.md)、[质量门](../../development/quality-gates.md)
+- Related: [ADR-0015 个人助理宿主](0015-personal-assistant-host-boundary.md)、[包边界](../../architecture/package-boundaries.md)
 - Supersedes: 无；对 ADR-0010 的资源条款作限定增补，不替代其余决策
 - Superseded by: 无
 
@@ -70,7 +70,7 @@ ADR-0010 的资源条款写明「本包不创建或关闭宿主资源」。本�
 
 实现位于现有 Agent 的可选 `mcp` 命名空间；公开入口、字段、错误和使用方式见[包说明](../../../packages/infra/agent-deepagents/README.md)。默认 builder 与原有依赖边界不变。
 
-[配置测试](../../../packages/infra/agent-deepagents/tests/test_mcp_config.py)、[生命周期测试](../../../packages/infra/agent-deepagents/tests/test_mcp_lifecycle.py)和[原生图测试](../../../packages/infra/agent-deepagents/tests/test_mcp_graph.py)验证静态零副作用、失败/超时/取消、原因链、实际路由与资源关闭；[包质量门](../../development/quality-gates.md)执行真实基础/extra wheel 安装与混合协议调用。
+[配置测试](../../../packages/infra/agent-deepagents/tests/test_mcp_config.py)、[生命周期测试](../../../packages/infra/agent-deepagents/tests/test_mcp_lifecycle.py)和[原生图测试](../../../packages/infra/agent-deepagents/tests/test_mcp_graph.py)验证静态零副作用、失败/超时/取消、原因链、实际路由与资源关闭；包测试覆盖真实基础/extra wheel 安装与混合协议调用。
 
 ## Revision history
 

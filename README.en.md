@@ -43,8 +43,8 @@ published to PyPI. Core is currently a scaffold.
 
 Applications compose the channel, adapter, and agent packages. Framework types stay in the adapters;
 Core, the LLM protocol package, and the channel package do not depend on LangChain. See
-[package boundaries](docs/architecture/package-boundaries.md) for dependency ownership and
-the [repository map](docs/architecture/repository-map.md) for the full layout.
+[package boundaries](docs/architecture/package-boundaries.md) for dependency ownership; the
+complete package list is under `packages/`.
 
 ## Quick start
 
@@ -117,32 +117,16 @@ host-owned tools, persistence, and recovery.
 | Understand the architecture | [Package boundaries](docs/architecture/package-boundaries.md) · [ADR index](docs/decisions/README.en.md#decision-index) |
 | Reuse durable work lifecycle | [Agent Work package-boundary ADR](docs/decisions/engineering/0018-agent-work-package-boundary.md) |
 | Configure multiple MCP peers and toolsets | [Agent MCP usage](packages/infra/agent-deepagents/README.en.md#installation) · [MCP resource ADR](docs/decisions/agent/0017-mcp-product-integration.md) |
-| Run local or CI checks | [Quality gates](docs/development/quality-gates.md) |
-| Understand the delivery process | [Contributor rules](AGENTS.md) · [Delivery setup](docs/development/spec-kit-delivery.md) · [Harness](harness/README.en.md) |
-| Navigate code or create technical diagrams | [Repository map](docs/architecture/repository-map.md) · [Technical diagrams](docs/development/technical-diagrams.md) |
 
 ## Development
 
-Package development uses uv 0.7.13+, Python 3.11+, PowerShell 7, Git, and Node.js 22+
-for Pyright. Full static analysis also needs the tools listed in the
-[prerequisites](docs/development/quality-gates.md#prerequisites).
+Package development needs uv 0.7.13+ and Python 3.11+. Each package owns its dependencies, tests,
+and build; see each package README for complete commands. For example:
 
-```powershell
-# Validate one package, including tests and isolated build/install.
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider-langchain
-
-# Check documentation and governance.
-pwsh -NoProfile -File scripts/quality.ps1 -Check docs
-pwsh -NoProfile -File scripts/quality.ps1 -Check governance
-
-# Run the complete repository gate.
-pwsh -NoProfile -File scripts/quality.ps1
+```bash
+uv sync --locked --directory packages/infra/llm-provider-langchain
+uv run --locked --directory packages/infra/llm-provider-langchain pytest -q
 ```
-
-Black/isort own formatting, Ruff owns lint, Pyright runs in strict mode, and pytest tests
-each package independently. [GitHub Actions](.github/workflows/quality.yml) configures Linux
-and Windows checks. Current results belong to the actual CI run and
-[verification records](harness/evidence/README.en.md), not to this README.
 
 ## Limitations and release status
 
@@ -162,11 +146,9 @@ contributors can report a reproducible problem through
 [Issues](https://github.com/YanZhiwei/spawn-join/issues), including the package, revision,
 runtime versions, and a minimal example without credentials.
 
-Follow [AGENTS.md](AGENTS.md) and the [Constitution](.specify/memory/constitution.md): use
-Lightweight for documentation/mechanical changes, Bugfix for reproducible defects, and
-Spec/Plan/Tasks for new features. Keep `README.md` (Chinese default) and `README.en.md` synchronized in the
-same change, and include checks appropriate to the actual diff. Long-lived decisions belong
-in [ADRs](docs/decisions/README.en.md); delivery records belong in [Harness](harness/README.en.md).
+Follow each package README for development and verification, and keep `README.md` (Chinese
+default) and `README.en.md` synchronized in the same change. Long-lived decisions belong in
+[ADRs](docs/decisions/README.en.md).
 
 ## License
 

@@ -418,10 +418,9 @@ duplicate key: rejected
 ```powershell
 uv lock --check --directory packages/core/llm-provider
 uv sync --locked --directory packages/core/llm-provider
-pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider
 ```
 
-质量命令包含 Black、isort、Ruff、Pyright strict、pytest、隔离构建/安装和导入检查。
+开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
 测试默认不访问网络，不使用真实凭据。
 
 维护者变更公共 API 时：
@@ -452,8 +451,7 @@ pwsh -NoProfile -File scripts/quality.ps1 -Package spawn-join-llm-provider
 ## 维护与发布
 
 本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。运行时源码位于
-`src/spawn_join_llm_provider/`，离线测试位于 `tests/`。质量门需要 PowerShell 7、uv 0.7.13+、
-Git 和 Node.js 22+，详见[质量前置条件](../../../docs/development/quality-gates.md#prerequisites)。
-遵循[贡献规则](../../../AGENTS.md)，报告配置问题时提供最小复现。本包独立版本化，尚未
+`src/spawn_join_llm_provider/`，离线测试位于 `tests/`。开发需要 uv 0.7.13+ 和 Python 3.11+。
+报告配置问题时提供最小复现。本包独立版本化，尚未
 发布；当前未配置自动发布或包级 changelog。公共契约变更需同步测试、两种语言 README、
 兼容性说明，并取得单独的发布授权。

@@ -127,7 +127,7 @@ spawn-join-llm-provider
 
 已实现并通过目标包与全仓库本地质量门、quickstart、最终独立评审以及 PR #27 的
 14 项 CI 检查；PR #27 已 squash 合并为 `1958071d5f011aeafe9fac36f2c6018d5019ffef`。
-实际命令与结果由 Delivery evidence 记录。
+实际命令与结果记录在验证记录中。
 
 ## Revision history
 
