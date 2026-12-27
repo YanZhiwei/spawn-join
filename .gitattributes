@@ -1,5 +1,6 @@
 # Keep Spec Kit manifest hashes stable on Windows and Linux.
 .opencode/commands/** text=auto eol=lf
+.opencode/plugins/** text=auto eol=lf
 .specify/** text=auto eol=lf
 .github/pull_request_template.md text eol=lf
 
