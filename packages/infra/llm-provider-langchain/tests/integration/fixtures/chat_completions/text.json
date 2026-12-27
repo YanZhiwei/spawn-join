@@ -1,0 +1,14 @@
+{
+  "id": "chatcmpl-local",
+  "object": "chat.completion",
+  "created": 0,
+  "model": "integration-test-model",
+  "choices": [
+    {
+      "index": 0,
+      "message": {"role": "assistant", "content": "Hello from the local provider."},
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {"prompt_tokens": 3, "completion_tokens": 7, "total_tokens": 10}
+}
