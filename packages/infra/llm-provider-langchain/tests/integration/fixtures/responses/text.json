@@ -1,0 +1,25 @@
+{
+  "id": "resp_local",
+  "object": "response",
+  "created_at": 0,
+  "status": "completed",
+  "model": "integration-test-model",
+  "output": [
+    {
+      "id": "msg_local",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {"type": "output_text", "text": "Hello from the local provider.", "annotations": []}
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 3,
+    "input_tokens_details": {"cached_tokens": 0},
+    "output_tokens": 7,
+    "output_tokens_details": {"reasoning_tokens": 0},
+    "total_tokens": 10
+  }
+}
