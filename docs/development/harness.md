@@ -12,11 +12,13 @@
 
 `.specify/extensions.yml` 拥有原生 hooks 注册。Decision 在 Plan 前和适用 Bug Fix 前提供 ADR，在 Plan 后提示长期设计取舍。Delivery 在 Tasks 后提供验收覆盖建议。
 
+项目已注册 OpenCode 项目级 Host Hook：`.opencode/plugins/sd-harness/index.js` 调用 `.specify/extensions/delivery/scripts/delivery_harness.py`，在 `context` 与 `execute.before`（`shell`、`edit`、`write`）执行时恢复工作区上下文并检查受支持操作；`uv` 环境已按 `SessionStart` 完成准备，实际宿主事件验证以 OpenCode 会话记录为准。
+
 <!-- sd-section: installation-and-shared-files -->
 ## 2. 安装、共享文件与缓存
 
-- `.specify/init-options.json`、三类 catalog 配置与 `.specify/bundle-records.json` 记录安装基线。当前为 Spec Kit CLI 1.5.1、Delivery Bundle v0.13.1、OpenCode integration、Python 脚本。Bundle 请求 Bug 1.0.1，该 CLI 使用自带的 1.0.2，实际版本见 `specify extension list`。
-- 从已包含治理文件的检出运行 `specify integration status` 和 `specify bundle list`。需要独立重装时使用 [v0.13.1 发布说明](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.13.1) 的固定 catalog、`--integration opencode --script py` 和 `specify bundle install speckit-delivery --version 0.13.1`。先在临时检出确认升级保留项目配置。
+- `.specify/init-options.json`、三类 catalog 配置与 `.specify/bundle-records.json` 记录安装基线。当前为 Spec Kit CLI 1.5.1、Delivery Bundle v0.13.2、OpenCode integration、Python 脚本。Bundle 请求 Bug 1.0.1，该 CLI 使用自带的 1.0.2，实际版本见 `specify extension list`。
+- 从已包含治理文件的检出运行 `specify integration status` 和 `specify bundle list`。需要独立重装时使用 [v0.13.2 发布说明](https://github.com/YanZhiwei/speckit-delivery/releases/tag/v0.13.2) 的固定 catalog、`--integration opencode --script py` 和 `specify bundle install speckit-delivery --version 0.13.2`。先在临时检出确认升级保留项目配置。
 - `.opencode/commands/`、受管 `.specify/` 资源和仓库 PR 模板随 Git 共享。根 `.gitattributes` 固定受管文本的 LF，第三方固定 Skill 资源保持原始字节。安装目录里的锁和 catalog 缓存由根 `.gitignore` 排除。
 
 <!-- sd-section: workspace-and-permissions -->
@@ -29,7 +31,7 @@
 
 | 层次 | 验证入口 | 应观察到的结果 | 范围 |
 | --- | --- | --- | --- |
-| 安装和检出 | 在干净检出执行 `specify integration status`、`specify bundle list`，核对 `.opencode/commands/sd.md` 和 PR 模板。 | Bundle v0.13.1，托管文件无缺失或修改，PR 模板与同版资源一致。 | 在 Windows checkout 和 Linux 环境分别留存证据。 |
+| 安装和检出 | 在干净检出执行 `specify integration status`、`specify bundle list`，核对 `.opencode/commands/sd.md` 和 PR 模板。 | Bundle v0.13.2，托管文件无缺失或修改，PR 模板与同版资源一致。 | 在 Windows checkout 和 Linux 环境分别留存证据。 |
 | 原生脚本 | 在临时 Git 检出执行 `create_new_feature.py`、`setup_plan.py`、`setup_tasks.py --json`，脚本位于 `.specify/scripts/python/`。执行 `delivery_git_policy.py check --artifact-policy ephemeral`，用 `--shared-path` 核对精确共享文件。 | Spec、Plan 和 Tasks 输入指向同一 Feature，重跑 Plan 保留已有内容，工作工件被忽略。 | 可验证路径、脚本、Git 策略和模板。 |
 | 真实宿主 | 在专用临时检出运行 `/sd help`，再触发一项仅规划的行为变更，检查 native Plan 与 Tasks 的 hook 回报及验收任务。 | 宿主调用正确的入口，生成的工件能关联关键验收和已有测试，交付范围停在所请求的阶段。 | 该结果取自宿主回复和实际工件。产品功能则按验证地图实测。 |
 

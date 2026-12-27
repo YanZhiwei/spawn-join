@@ -15,15 +15,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:33.081620+00:00"
+      "installed_at": "2026-12-27T14:53:21.436606+00:00"
     },
     "delivery": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:4db723823ea9e44a034f598b2b62c98cd8e3baa7499430c846e6b7bb6e1aac71",
+      "manifest_hash": "sha256:bc6ef1fc1cff5d9c0aae489f7d79b2b21e57b79d022d21f599478919d1437b78",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -40,15 +40,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:34.426999+00:00"
+      "installed_at": "2026-12-27T14:53:23.389943+00:00"
     },
     "decision": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:63b4451ebb0b0f924531d4434d2fb149579d71dc97e5a85b7a13cf09a5ccd949",
+      "manifest_hash": "sha256:e61b06bbff9ef4fead4fbd84bc9f677136ccdcb1dcdb376a3479c5cf77aca422",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -61,15 +61,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:35.295494+00:00"
+      "installed_at": "2026-12-27T14:53:24.544923+00:00"
     },
     "ralph": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:5b3598b79a2226efb29e8d90db36395f20689fae79eed5f1a6df7ac43b677750",
+      "manifest_hash": "sha256:9a92757570165086bec69d2c6fe5cc00ae3de7444778565af1769f67b07335e4",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -78,15 +78,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:36.193201+00:00"
+      "installed_at": "2026-12-27T14:53:25.625707+00:00"
     },
     "review": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:cb0c24bda0a48d03e7798d303d87b08a834ce5d0ebc861952e415255c8af5fe4",
+      "manifest_hash": "sha256:6d2c24814ee7beb5cd20c1a8df9f4f165cef61c80ed1cdb855152a9ca3b9fac7",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -96,15 +96,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:37.061239+00:00"
+      "installed_at": "2026-12-27T14:53:26.654808+00:00"
     },
     "simplify": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:e3818521bb6be9a75a3cfc3736869a2e20d674e4cb2055c389634e3c4c814ef1",
+      "manifest_hash": "sha256:74cb67c3b44941fa42a34dc21b8f28990eb96b6038d3e2ec58894f727f293fb5",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -114,15 +114,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:37.833610+00:00"
+      "installed_at": "2026-12-27T14:53:27.703270+00:00"
     },
     "quality": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:0988afd8f8050273a77223bb6aef13042779ce8e43e48d77ea1f32f52ca48259",
+      "manifest_hash": "sha256:5bc73e0b3efa6b9790f3a6ea50b6fc63e464dc5578a7a5ce48eea17262b301bf",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -132,15 +132,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:38.622544+00:00"
+      "installed_at": "2026-12-27T14:53:28.843427+00:00"
     },
     "docs-sync": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:37ada49091f341838d504f0365aa5654bd4985d97959ce66953ead79b033b00c",
+      "manifest_hash": "sha256:ba033b369635c573d74c7eb886bf05278c66f23de0c06bbcdde4d5a693b76475",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -150,15 +150,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:39.439286+00:00"
+      "installed_at": "2026-12-27T14:53:29.941972+00:00"
     },
     "diagram": {
-      "version": "0.13.1",
+      "version": "0.13.2",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:331781a57f9859f7d281ea608541c6e862725ba5480603554df82d912437430f",
+      "manifest_hash": "sha256:cc5f7ec00bce7d9af350d3d875de1ee5ecd15370aa50c6c1b1e0746f72dd2d50",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -167,7 +167,7 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-27T12:26:40.208023+00:00"
+      "installed_at": "2026-12-27T14:53:31.406873+00:00"
     }
   }
 }
