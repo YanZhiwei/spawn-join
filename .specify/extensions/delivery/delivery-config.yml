@@ -26,7 +26,7 @@ skill_routes:
     provider: builtin
   observe:
     provider: builtin
-# Use the project-owned repository PR template installed from Delivery v0.13.2.
+# Use the project-owned repository PR template installed from Delivery v0.13.3.
 pull_request_template: .github/pull_request_template.md
 # Bootstrap may copy the packaged default with approval if no template exists.
 # Future Sync runs use the project template at the path above.
