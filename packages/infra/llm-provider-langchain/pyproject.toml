@@ -40,3 +40,6 @@ spawn-join-llm-provider = { path = "../../core/llm-provider", editable = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["spawn_join_common", "spawn_join_llm_provider", "spawn_join_llm_provider_langchain"]

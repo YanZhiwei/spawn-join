@@ -7,8 +7,8 @@ from queue import SimpleQueue
 
 import pytest
 from langchain_core.messages import AIMessage
-from spawn_join_llm_provider import ProtocolKind
 
+from spawn_join_llm_provider import ProtocolKind
 from spawn_join_llm_provider_langchain import load_model_catalog
 
 _FIXTURES = Path(__file__).with_name("fixtures")
