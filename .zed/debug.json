@@ -1,0 +1,23 @@
+[
+  {
+    "label": "Debug Live: current test",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "python": "$ZED_CUSTOM_PYTHON_ACTIVE_ZED_TOOLCHAIN",
+    "module": "pytest",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "justMyCode": false,
+    "args": [
+      "$ZED_CUSTOM_PYTHON_TEST_TARGET",
+      "-q",
+      "-m",
+      "live",
+      "--run-live",
+      "--live-single",
+      "--live-env-file",
+      "$ZED_WORKTREE_ROOT/packages/infra/llm-provider-langchain/.env",
+      "--live-model-file",
+      "$ZED_WORKTREE_ROOT/packages/infra/llm-provider-langchain/tests/live/model.local.yaml"
+    ]
+  }
+]

@@ -30,6 +30,9 @@
 - [安全](#安全)
 - [设计边界](#设计边界)
 - [开发与验证](#开发与验证)
+  - [真实 Key live 测试](#真实-key-live-测试)
+  - [Zed 快捷运行](#zed-快捷运行)
+  - [GitHub 手动 live 作业](#github-手动-live-作业)
 - [相关包](#相关包)
 - [维护与发布](#维护与发布)
 
@@ -48,7 +51,7 @@
 `0.0.1.dev0`，早期开发，要求 Python `>=3.11`。工厂进行离线构造和校验；返回的模型可在调用时
 发起真实请求：
 
-- 不发真实 Provider 请求；
+- 构造阶段不发真实 Provider 请求；live 测试在显式启用后调用；
 - 不实现 channel HTTP、`ChannelPool`、路由或健康选路；
 - 默认 `max_retries=0`，不隐藏 SDK 重试。
 
@@ -620,7 +623,95 @@ uv sync --locked --directory packages/infra/llm-provider-langchain
 ```
 
 开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
-默认测试覆盖模型构造、配置解析及离线请求转换，不访问网络，不使用真实凭据。
+默认测试覆盖模型构造、配置解析，以及真实 SDK 对测试自有本机 HTTP/SSE 服务的请求转换；
+不访问外部 Provider，不使用真实凭据。`tests/live/` 的八条真实调用场景默认跳过。
+
+### 真实 Key live 测试
+
+从仓库根准备环境，并将[模型模板](tests/live/model.example.yaml)复制为同目录的
+`model.local.yaml`（已加入 Git 忽略）。替换所需条目的 `endpoint`、`model`，模型文件
+只保留 `api_key_env` 变量名。推荐的本地 Key 位置是包根目录
+`packages/infra/llm-provider-langchain/.env`（已加入 Git 忽略），也可放在仓库根 `.env`
+或由进程环境注入；文件路径由命令显式指定，不自动搜索。每个函数默认选择与协议值同名的条目：
+`chat_completions`、`responses`、`anthropic_messages`。
+
+```powershell
+uv sync --locked --directory packages/infra/llm-provider-langchain
+Copy-Item packages/infra/llm-provider-langchain/tests/live/model.example.yaml packages/infra/llm-provider-langchain/tests/live/model.local.yaml
+```
+
+显式运行一条 Chat Completions 文本检查（一次推理请求）：
+
+```powershell
+uv run --locked --no-sync --no-env-file --project packages/infra/llm-provider-langchain pytest -q --live-env-file packages/infra/llm-provider-langchain/.env packages/infra/llm-provider-langchain/tests/live/test_live_invoke.py::test_chat_completions --run-live --live-model-file packages/infra/llm-provider-langchain/tests/live/model.local.yaml
+```
+
+`--live-env-file` 给 pytest 指定可选凭据文件，进程环境中的同名变量优先。使用仓库根 `.env` 时把路径改为 `.env` 即可。
+将文件名改为 `test_live_streaming.py` 可检查完整流；函数名可改为 `test_responses`
+或 `test_anthropic_messages`。目录条目使用其他名字时，追加 `--live-model NAME`，
+其协议仍须匹配所选函数。只运行一条时，不要求其他条目的 Key。
+
+准备好三个条目及所需凭据后，可运行六条基础用例：
+
+```powershell
+$provider = 'packages/infra/llm-provider-langchain'
+uv run --locked --no-sync --no-env-file --project $provider pytest -q --live-env-file "$provider/.env" "$provider/tests/live/test_live_invoke.py" "$provider/tests/live/test_live_streaming.py" --run-live --live-model-file "$provider/tests/live/model.local.yaml"
+```
+
+**可选能力测试。** 在本地模型目录的 `models` 下增加 `tool_calling` 或 `structured_output` 条目，
+沿用 `chat_completions` 条目的配置结构，并填写明确支持对应能力的模型 ID。没有配置的能力会跳过。
+也可以通过 `--live-model NAME` 为选中的单条用例指定现有条目。
+
+- `test_live_capabilities.py::test_tool_calling` 检查指定合成工具及其参数。测试只发送一次请求，工具不会执行。
+- `test_live_capabilities.py::test_structured_output` 显式发送原生 `response_format: json_schema`，并用严格 schema 校验响应。
+
+在 Zed 中把光标放在对应函数里，就能用下方的 Run 或 Debug 入口。命令行运行时可将上述两个文件参数替换为
+`"$provider/tests/live/test_live_capabilities.py::test_tool_calling"` 或对应的结构化输出目标，并加 `-rs` 查看跳过原因。
+
+运行规则：
+
+- `-m live` 仅选择类别；`--run-live` 才启用调用。默认运行即使有 Key 也跳过；
+  `--collect-only` 只列出场景，不读取 live 文件、不创建客户端。
+- 启用后缺文件、未知条目、缺 Key、空白 Key、协议不匹配或预算不合规则失败；
+  专用显式运行没有任何 live 用例实际通过时，退出码非零。
+- `max_retries` 必须为 `0`，`timeout_seconds` 必须在 `(0, 120]`，
+  `options.max_output_tokens` 必须显式在 `1..4096`。模板使用 30 秒/256 tokens，
+  Responses 设置 `store: false`。思考模型可能需要在范围内提高预算才能产生可见正文。
+- 文本检查要求有效 `AIMessage` 和非空正文。流式检查通过 LangChain `astream` 消费至结束并要求可见文本。
+  网关原始 SSE 终止帧需用 HTTP 工具单独检查。调用有整体截止，AnyIO 会话结束时清理 SDK 客户端。
+- 认证、限流、超时、空流或 SDK 报告的流中断都按失败处理。测试禁用重试、重定向、tracing 和调用期 SDK 日志。
+  失败输出可用的异常类型、HTTP 状态、已知供应商错误码和格式受限的请求 ID。Key、端点和原始响应不输出。
+- 使用合成提示与专用测试账户；token 上限不等于金额上限，账户额度由供应商侧管理。
+  `skipped` 和本机协议回归通过均不代表真实 Provider 已验证。
+
+### Zed 快捷运行
+
+仓库根的 [`.zed/tasks.json`](../../../.zed/tasks.json) 提供 `LLM live: current test`。
+先准备包内 `tests/live/model.local.yaml`，并通过包根 `.env` 或 Zed 继承的进程环境提供 Key。
+Zed 任务显式读取 `packages/infra/llm-provider-langchain/.env`；`.env` 可省略，进程环境优先。
+把光标放在一个 live 测试函数上，
+执行 `task: spawn` → 选择该任务；修改后用 `task: rerun` 重跑相同目标。
+任务使用本包 locked uv 环境、仓库根 CWD、独立路径参数并关闭同任务并发。
+普通 Python 测试按钮继续使用默认离线入口。
+
+要单步调试，先在 Zed 的 Python 工具链中选本包 `.venv`，在用例里的 `model.ainvoke(...)` 或
+`model.astream(...)` 调用行设断点，再按 **F4** 或执行 `debugger: start`，选择
+**`Debug Live: current test`**。该[调试配置](../../../.zed/debug.json)通过 Debugpy 启动同一条 pytest，
+允许进入 SDK 源码。运行和调试都要求恰好选中一个函数；如果光标在函数外导致选中整份文件，
+pytest 会在请求前失败。断点暂停时间会计入已启动的超时预算；需要长时间检查时，先在 `async with live_model(...)` 行停住。
+Zed Agent 面板和本包的进程环境/凭据文件分别提供各自的 Key。
+
+### GitHub 手动 live 作业
+
+[LLM Provider Live](../../../.github/workflows/llm-provider-live.yml) 由维护者手动触发，
+选择一个 `protocol` 和有权限的 `model`，执行该协议文本与流式两条检查。
+先在仓库创建 `llm-live` environment，将部署分支策略限制为默认分支，并配置对应
+`OPENAI_API_KEY` 或 `ANTHROPIC_API_KEY` secret。自有兼容端点可设置同一 environment
+的 `OPENAI_BASE_URL` 或 `ANTHROPIC_BASE_URL` secret；省略时沿用模板的官方端点。
+
+工作流在 checkout 前检查默认分支，只向调用步骤注入选中 Key；临时 YAML 只引用
+`LIVE_API_KEY`，不上传响应或录制文件。该作业独立于日常 required `Quality Gate`。
+合并本地配置不等于 environment 已设置或远端已运行，真实结果以对应运行记录为准。
 
 维护者新增协议或选项时：
 
@@ -647,7 +738,7 @@ uv sync --locked --directory packages/infra/llm-provider-langchain
 ## 维护与发布
 
 本包由 SpawnJoin 仓库维护者拥有，作者为 Yan Zhiwei。源码位于
-`src/spawn_join_llm_provider_langchain/`，`tests/` 保存离线契约测试和 fixture。
+`src/spawn_join_llm_provider_langchain/`，`tests/` 保存离线契约、本机集成回归和显式启用的 live 场景。
 开发需要 uv 0.7.13+ 和 Python 3.11+。报告问题时提供不含凭据的最小配置。本包独立版本化，尚未
 发布，也未配置自动发布。公共 API 变更需同步测试、两种语言 README、兼容性说明，并取得
 单独的发布授权。

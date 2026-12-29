@@ -1,0 +1,37 @@
+# Copy to model.local.yaml and replace the model IDs with models you can access.
+# Keys belong in the process environment or an explicitly loaded .env file.
+# To opt into capability checks, copy the chat_completions entry under
+# tool_calling or structured_output and use a model that supports that capability.
+schema_version: 1
+default: chat_completions
+models:
+  chat_completions:
+    protocol: chat_completions
+    endpoint: https://api.openai.com/v1
+    model: replace-with-your-chat-model
+    api_key_env: OPENAI_API_KEY
+    timeout_seconds: 30
+    max_retries: 0
+    options:
+      max_output_tokens: 256
+
+  responses:
+    protocol: responses
+    endpoint: https://api.openai.com/v1
+    model: replace-with-your-responses-model
+    api_key_env: OPENAI_API_KEY
+    timeout_seconds: 30
+    max_retries: 0
+    options:
+      max_output_tokens: 256
+      store: false
+
+  anthropic_messages:
+    protocol: anthropic_messages
+    endpoint: https://api.anthropic.com
+    model: replace-with-your-anthropic-model
+    api_key_env: ANTHROPIC_API_KEY
+    timeout_seconds: 30
+    max_retries: 0
+    options:
+      max_output_tokens: 256

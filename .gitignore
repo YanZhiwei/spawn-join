@@ -27,6 +27,8 @@ pip-wheel-metadata/
 
 # Local secrets for model file configuration; only variable names belong in model.yaml.
 /.env
+/packages/infra/llm-provider-langchain/.env
+/packages/infra/llm-provider-langchain/tests/live/model.local.yaml
 
 # pyproject.toml, uv.lock, .python-version, and uv.toml are project inputs;
 # keep them visible to Git when a Distribution uses them.
