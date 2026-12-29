@@ -15,6 +15,10 @@ class WorkNotFoundError(WorkError):
     """The requested work item does not exist."""
 
 
+class AttemptReceiptUnsupportedError(WorkError):
+    """The store does not expose the optional attempt receipt reader."""
+
+
 class WorkConflictError(WorkError):
     """An illegal state transition or duplicate idempotency key."""
 

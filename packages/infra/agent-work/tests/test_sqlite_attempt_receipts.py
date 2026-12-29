@@ -13,6 +13,10 @@ from typing import Literal
 import pytest
 
 from spawn_join_agent_work import (
+    AttemptReceipt,
+    AttemptReceiptPage,
+    AttemptReceiptPhase,
+    AttemptReceiptResultCode,
     SqliteWorkStore,
     StoreError,
     WorkItem,
@@ -327,7 +331,24 @@ def test_open_legacy_database_preserves_state_without_backfilling(
         assert done is not None and done.state is WorkState.COMPLETED
         assert done.result == "old result"
         assert _receipts(database) == []
+        assert await store.read_attempt_receipts(work_id=done.id) == AttemptReceiptPage(
+            (), None
+        )
         assert await _finish(store, active, "complete", NOW)
+        page = await store.read_attempt_receipts(work_id=active.id)
+        assert page == AttemptReceiptPage(
+            (
+                AttemptReceipt(
+                    active.id,
+                    2,
+                    1,
+                    AttemptReceiptPhase.FINISH,
+                    NOW,
+                    AttemptReceiptResultCode.COMPLETED,
+                ),
+            ),
+            None,
+        )
 
     asyncio.run(scenario())
     SqliteWorkStore(database, clock=FrozenClock())
