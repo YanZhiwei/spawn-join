@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 单元与包契约 | 各包 `tests/`、`pyproject.toml` 中的 pytest dev 依赖 | 公开导出、配置校验、状态迁移、依赖及错误契约 | 以实际执行和断言作证。 |
 | 集成 | `llm-channel` 的假 SDK、`llm-provider-langchain/tests/integration/` 的本机 HTTP/SSE、`agent-work` 的本地 SQLite / ZeroMQ、DeepAgents 和 Personal Agent 的 MCP 测试 | 持久化、真实 SDK 协议、生命周期、审批和失败恢复 | 默认使用本地进程或协议一致的替身。 |
-| Live smoke | `llm-provider-langchain/tests/live/` 与 `llm-channel/tests/test_live.py` | 显式配置服务的连接、文本推理和 LangChain 流式输出可用性 | 默认跳过，需显式启用与自有凭据。原始 SSE 终止帧属于网关协议排查，本机协议回归也不能代替真实服务证据。 |
+| Live smoke | `llm-provider-langchain/tests/live/` 与 `llm-channel/tests/test_live.py` | 显式配置服务的连接、文本推理、LangChain 流式输出和可选工具调用／结构化输出 | 默认跳过，需显式启用与自有凭据。原始 SSE 终止帧属于网关协议排查，本机协议回归也不能代替真实服务证据。 |
 | 端到端与安装 | `personal-agent/tests/test_e2e_offline.py`、[验证地图](verification-map.md) 和发布工作流 | 目标、审批、重启、CLI 与构建产物可用性 | 实时 Provider 和其他平台的运行须分别记录。 |
 
 <!-- sd-section: selection-and-acceptance -->

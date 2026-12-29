@@ -65,6 +65,12 @@ jobs:
         run: |
           uv sync --locked ${{ matrix.extra }} --directory "${{ matrix.path }}"
           uv run --locked --no-sync --directory "${{ matrix.path }}" pytest -q
+      - name: Check LangChain provider unit coverage
+        if: ${{ matrix.package == 'spawn-join-llm-provider-langchain' }}
+        working-directory: ${{ matrix.path }}
+        run: |
+          uv run --locked --no-sync coverage run -m pytest -q --ignore=tests/integration --ignore=tests/live --ignore=tests/test_live_entrypoints.py
+          uv run --locked --no-sync coverage report
       - name: Test Personal Agent with MCP enabled
         if: ${{ matrix.package == 'spawn-join-personal-agent' }}
         run: |

@@ -3,6 +3,7 @@
 from typing import Literal
 
 import pytest
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, ConfigDict
 
@@ -30,18 +31,36 @@ async def test_tool_calling(live_model: LiveModel) -> None:
     async with live_model(
         ProtocolKind.CHAT_COMPLETIONS, capability="tool_calling"
     ) as model:
-        response = await model.bind_tools(
-            [LookupStatus], tool_choice="LookupStatus"
-        ).ainvoke("Look up the status of the synthetic reference demo-42.")
-        if (
-            not isinstance(response, AIMessage)
-            or response.invalid_tool_calls
-            or len(response.tool_calls) != 1
-        ):
-            fail("Live check failed: expected exactly one valid tool call")
-        call = response.tool_calls[0]
-        if call["name"] != "LookupStatus" or call["args"] != {"reference": "demo-42"}:
-            fail("Live check failed: tool call name or arguments did not match")
+        await _check_tool_call(model)
+
+
+async def test_responses_tool_calling(live_model: LiveModel) -> None:
+    async with live_model(
+        ProtocolKind.RESPONSES, capability="responses_tool_calling"
+    ) as model:
+        await _check_tool_call(model)
+
+
+async def test_anthropic_messages_tool_calling(live_model: LiveModel) -> None:
+    async with live_model(
+        ProtocolKind.ANTHROPIC_MESSAGES, capability="anthropic_messages_tool_calling"
+    ) as model:
+        await _check_tool_call(model)
+
+
+async def _check_tool_call(model: BaseChatModel) -> None:
+    response = await model.bind_tools(
+        [LookupStatus], tool_choice="LookupStatus"
+    ).ainvoke("Look up the status of the synthetic reference demo-42.")
+    if (
+        not isinstance(response, AIMessage)
+        or response.invalid_tool_calls
+        or len(response.tool_calls) != 1
+    ):
+        fail("Live check failed: expected exactly one valid tool call")
+    call = response.tool_calls[0]
+    if call["name"] != "LookupStatus" or call["args"] != {"reference": "demo-42"}:
+        fail("Live check failed: tool call name or arguments did not match")
 
 
 async def test_structured_output(live_model: LiveModel) -> None:

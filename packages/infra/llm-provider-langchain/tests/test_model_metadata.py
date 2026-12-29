@@ -238,6 +238,35 @@ def test_snapshot_resolves_shared_and_channel_metadata(tmp_path: Path) -> None:
     assert backup.metadata.pricing.rates[0].amount == 1.8
 
 
+def test_shared_metadata_is_used_without_a_channel_override(tmp_path: Path) -> None:
+    path = _write(tmp_path, _model_v2())
+    snapshot = _snapshot()
+    snapshot["channels"] = {}
+    metadata_file = _write(tmp_path, json.dumps(snapshot), "model-metadata.json")
+
+    catalog = ModelCatalog.from_file(path, env_file=None, metadata_file=metadata_file)
+    metadata = catalog.get("fast").metadata
+
+    assert metadata is not None
+    assert metadata.name == "GPT-5"
+    assert metadata.pricing is None
+
+
+def test_empty_metadata_source_reports_entry_path(tmp_path: Path) -> None:
+    text = _model_v2().replace(
+        "    metadata_source:\n"
+        "      models.dev:\n"
+        "        provider: openai\n"
+        "        model: gpt-5\n",
+        "    metadata_source: {}\n",
+    )
+
+    with pytest.raises(
+        ConfigurationError, match=r"models\.fast\.metadata_source: must not be empty"
+    ):
+        load_model_catalog(_write(tmp_path, text), env_file=None)
+
+
 def test_inline_metadata_wins_over_snapshot(tmp_path: Path) -> None:
     path = _write(
         tmp_path,

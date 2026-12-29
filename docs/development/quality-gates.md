@@ -11,6 +11,7 @@
 | 范围 | 命令 | 前提 | 说明 |
 | --- | --- | --- | --- |
 | 受影响包 | `uv sync --locked --directory <path>`，再运行 `uv run --locked --no-sync --directory <path> pytest -q` | 选取受影响包及下游。`agent-deepagents` 同步时加 `--extra mcp`。 | 日常检查走各包原生 pytest。 |
+| LangChain Provider 单元覆盖率 | [包 README 的 coverage 命令](../../packages/infra/llm-provider-langchain/README.md#开发与验证) | 仅适配器源码，含语句和分支，排除集成、live 和运行入口检查。 | 包 CI 的必过步骤；阈值以包 manifest 为准。 |
 | Personal Agent MCP | 默认套件完成后，`uv sync --locked --extra mcp --directory packages/apps/personal-agent`，再运行 `uv run --locked --no-sync --directory packages/apps/personal-agent pytest -q tests/test_mcp_host.py` | 本地 MCP 夹具可启动；CI 先确认 `fastmcp`、`mcp` 和 `langchain.mcp` 可导入。 | 默认环境与 MCP 环境分别验证。 |
 | 锁文件 | `uv lock --check --directory <path>` | 包路径和锁文件均存在。 | 发布流程执行此检查。 |
 | LLM Provider live | [包 README 的单用例/整套命令](../../packages/infra/llm-provider-langchain/README.md#真实-key-live-测试)，同入口可由 `.zed/tasks.json` 运行、`.zed/debug.json` 单步调试 | 显式 `--run-live --live-model-file PATH`、选中条目 Key、模型权限与调用预算。 | 默认跳过；collect-only 不调用；启用后缺配置/Key、外部错误或无实际 live 成功结果非零。 |
@@ -41,7 +42,7 @@
 | PR 测试 | CI 的 `pytest` 与 `quality-gate` | Ubuntu 套件与 PR 对应结果；本地在实际平台执行同类命令。 | Windows 目录链接和事件循环差异需要单独记录。 | 合并须遵守 `main` Ruleset。 |
 | 发布产物 | 手动发布时构建 wheel/sdist，再从候选 wheel 安装并检查依赖、包导入和两个已安装 CLI。 | 在用锁文件配置运行依赖的独立环境验证，之后上传 Release 产物与更新 PEP 503 索引。 | 验证范围为发布候选和锁定依赖。历史版本升级、真实 Provider 和远端索引可用性分别验收。 | 验证失败停止本次发布。 |
 | 手动 Provider live | [LLM Provider Live](../../.github/workflows/llm-provider-live.yml) | 维护者配置 `llm-live` environment（仅默认分支）及对应 Key 后手动选择一个协议/模型，执行文本与流式两条检查。 | 本地工作流/配置生成检查不证明远端 environment 已配置或服务已调用；token 预算不等于金额额度。 | 独立于日常 required Quality Gate；保留该次真实运行、失败与跳过证据。 |
-| 扩展与静态检查 | [Harness](harness.md)、包 dev 依赖 | 当前使用原生 pytest、评审和 SD 辅助检查。 | Ruff、Black、isort、Pyright、覆盖率和文档检查未纳入 CI。 | 项目规则由各自拥有者评审。 |
+| 扩展与静态检查 | [Harness](harness.md)、包 dev 依赖 | 当前使用原生 pytest、LangChain Provider 单元覆盖率、评审和 SD 辅助检查。 | 其他包未启用覆盖率门禁；Ruff、Black、isort、Pyright 和文档检查未纳入 CI。 | 项目规则由各自拥有者评审。 |
 
 <!-- sd-section: gate-coverage -->
 ## 5. 门禁覆盖与采纳状态

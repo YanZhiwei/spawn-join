@@ -627,9 +627,18 @@ uv lock --check --directory packages/infra/llm-provider-langchain
 uv sync --locked --directory packages/infra/llm-provider-langchain
 ```
 
-开发工具（Black/isort、Ruff、Pyright、pytest）位于包内 dev group。
+开发工具（Black/isort、Ruff、Pyright、pytest、Coverage.py）位于包内 dev group。
 默认测试覆盖模型构造、配置解析，以及真实 SDK 对测试自有本机 HTTP/SSE 服务的请求转换；
-不访问外部 Provider，不使用真实凭据。`tests/live/` 的八条真实调用场景默认跳过。
+不访问外部 Provider，不使用真实凭据。`tests/live/` 的十条真实调用场景默认跳过。
+
+从仓库根复跑 CI 的单元覆盖率检查（仅本包源码，含语句和分支，排除集成、live 和运行入口检查；
+总覆盖率低于 97% 时 `coverage report` 失败）：
+
+```powershell
+$provider = 'packages/infra/llm-provider-langchain'
+uv run --locked --no-sync --directory $provider coverage run -m pytest -q --ignore=tests/integration --ignore=tests/live --ignore=tests/test_live_entrypoints.py
+uv run --locked --no-sync --directory $provider coverage report
+```
 
 ### 真实 Key live 测试
 
@@ -663,12 +672,20 @@ $provider = 'packages/infra/llm-provider-langchain'
 uv run --locked --no-sync --no-env-file --project $provider pytest -q --live-env-file "$provider/.env" "$provider/tests/live/test_live_invoke.py" "$provider/tests/live/test_live_streaming.py" --run-live --live-model-file "$provider/tests/live/model.local.yaml"
 ```
 
-**可选能力测试。** 在本地模型目录的 `models` 下增加 `tool_calling` 或 `structured_output` 条目，
-沿用 `chat_completions` 条目的配置结构，并填写明确支持对应能力的模型 ID。没有配置的能力会跳过。
-也可以通过 `--live-model NAME` 为选中的单条用例指定现有条目。
+**可选能力测试。** 在本地模型目录的 `models` 下复制对应协议条目，使用下表中的别名，
+并填写明确支持对应能力的模型 ID。未配置的能力会跳过；也可用 `--live-model NAME`
+为单条用例指定同协议的现有条目。
 
-- `test_live_capabilities.py::test_tool_calling` 检查指定合成工具及其参数。测试只发送一次请求，工具不会执行。
-- `test_live_capabilities.py::test_structured_output` 显式发送原生 `response_format: json_schema`，并用严格 schema 校验响应。
+| 协议 | 默认别名 | `test_live_capabilities.py` 中的函数 |
+| --- | --- | --- |
+| `chat_completions` | `tool_calling` | `test_tool_calling` |
+| `responses` | `responses_tool_calling` | `test_responses_tool_calling` |
+| `anthropic_messages` | `anthropic_messages_tool_calling` | `test_anthropic_messages_tool_calling` |
+| `chat_completions` | `structured_output` | `test_structured_output` |
+
+工具检查只发一次请求，验证模型返回的工具名和参数，不执行工具。结构化输出检查显式发送
+原生 `response_format: json_schema`，并用严格 schema 校验响应。Anthropic 工具检查需选用
+允许强制指定工具的模型配置，不要同时启用与此冲突的思考模式。
 
 在 Zed 中把光标放在对应函数里，就能用下方的 Run 或 Debug 入口。命令行运行时可将上述两个文件参数替换为
 `"$provider/tests/live/test_live_capabilities.py::test_tool_calling"` 或对应的结构化输出目标，并加 `-rs` 查看跳过原因。
