@@ -312,6 +312,11 @@ options = ResponsesOptions(
 
 ### Anthropic Messages
 
+如果网关要求特定 API 版本，在该模型条目的 `options` 中设置
+`anthropic_version: "2023-06-01"`，或在 Python 中设置
+`AnthropicMessagesOptions(anthropic_version="2023-06-01")`。版本值使用
+`YYYY-MM-DD` 字符串，通过 `anthropic-version` 请求头发送。省略时由 SDK 选择默认版本。
+
 ```python
 from spawn_join_llm_provider import (
     AnthropicMessagesOptions,

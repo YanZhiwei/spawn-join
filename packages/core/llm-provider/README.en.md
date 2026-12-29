@@ -229,6 +229,9 @@ capabilities:
 | `ResponsesOptions` | `reasoning_effort`: `low`, `medium`, `high` |
 | `AnthropicMessagesOptions` | `thinking`: fixed token budget, adaptive, or explicitly disabled; `reasoning_effort`: `low`, `medium`, `high` |
 
+`AnthropicMessagesOptions.anthropic_version` accepts an optional `YYYY-MM-DD`
+string. The LangChain adapter uses it for the Anthropic Messages `anthropic-version` header.
+
 **A missing Options field does not mean the model call cannot think.** The factory returns a
 native LangChain `BaseChatModel`; applications can pass `reasoning_effort`, Anthropic `thinking`,
 and other native parameters directly to `ainvoke()` without extending protocol options or

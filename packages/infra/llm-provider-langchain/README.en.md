@@ -333,6 +333,12 @@ options = ResponsesOptions(
 
 ### Anthropic Messages
 
+If a gateway requires a specific API version, set `anthropic_version: "2023-06-01"`
+under the model entry's `options`, or use
+`AnthropicMessagesOptions(anthropic_version="2023-06-01")` in Python. The version
+is a `YYYY-MM-DD` string sent in the `anthropic-version` header. When omitted,
+the SDK selects its default version.
+
 ```python
 from spawn_join_llm_provider import (
     AnthropicMessagesOptions,

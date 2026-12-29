@@ -223,6 +223,9 @@ anthropic = AnthropicMessagesOptions(
 | `ResponsesOptions` | `reasoning_effort`：`low`、`medium`、`high` |
 | `AnthropicMessagesOptions` | `thinking`：固定 token 预算、自适应或显式关闭；`reasoning_effort`：`low`、`medium`、`high` |
 
+`AnthropicMessagesOptions.anthropic_version` 接受可选的 `YYYY-MM-DD` 字符串，
+LangChain 适配器用它设置 Anthropic Messages 的 `anthropic-version` 请求头。
+
 **没有对应的 Options 字段，不代表模型调用不支持思考。** 工厂返回的是 LangChain
 原生 `BaseChatModel`，应用可在 `ainvoke()` 等调用中直接传入 `reasoning_effort`、
 Anthropic `thinking` 等原生参数，不需要扩展协议选项或自行转换请求。
