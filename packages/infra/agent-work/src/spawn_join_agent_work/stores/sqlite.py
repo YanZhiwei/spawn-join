@@ -2,7 +2,7 @@
 
 The store is the source of truth. Claims run under ``BEGIN IMMEDIATE`` so two
 workers cannot claim the same item, and every write-back is fenced by the lease
-token. No migration from older schemas is provided: the product has not shipped.
+token. Claims and accepted attempt endings record receipts in the same transaction.
 """
 
 from __future__ import annotations
@@ -52,6 +52,20 @@ CREATE TABLE IF NOT EXISTS work_items (
 CREATE INDEX IF NOT EXISTS idx_claim
   ON work_items(namespace, queue, state, available_at, priority DESC, created_at);
 CREATE INDEX IF NOT EXISTS idx_lease ON work_items(state, lease_until);
+
+CREATE TABLE IF NOT EXISTS work_attempt_receipts (
+  sequence     INTEGER PRIMARY KEY AUTOINCREMENT,
+  work_id      TEXT NOT NULL REFERENCES work_items(id) ON DELETE CASCADE,
+  attempt_no   INTEGER NOT NULL CHECK (attempt_no > 0),
+  phase        TEXT NOT NULL,
+  recorded_at  TEXT NOT NULL,
+  result_code  TEXT NOT NULL,
+  UNIQUE(work_id, attempt_no, phase),
+  CHECK ((phase = 'claim' AND result_code = 'claimed')
+      OR (phase = 'finish' AND result_code IN (
+          'completed', 'failed', 'dead', 'retry_scheduled', 'deferred'
+      )))
+);
 """
 
 _SELECT_COLUMNS = """
@@ -109,7 +123,7 @@ class SqliteWorkStore:
         try:
             with closing(self._connect()) as connection:
                 connection.execute("PRAGMA journal_mode = WAL")
-                connection.executescript(_SCHEMA)
+                connection.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
                 row = connection.execute(
                     "SELECT version FROM schema_version LIMIT 1"
                 ).fetchone()
@@ -222,6 +236,7 @@ class SqliteWorkStore:
         now: datetime,
     ) -> list[WorkItem]:
         lease_until = now + timedelta(seconds=lease_seconds)
+        moment = _to_text(now)
         placeholders = ",".join("?" for _ in queues)
         try:
             with closing(self._connect()) as connection:
@@ -241,7 +256,7 @@ class SqliteWorkStore:
                         WorkState.QUEUED.value,
                         *queues,
                         namespace,
-                        _to_text(now),
+                        moment,
                         limit,
                     ),
                 ).fetchall()
@@ -251,7 +266,7 @@ class SqliteWorkStore:
                     return []
                 token = secrets.token_hex(16)
                 for work_id in ids:
-                    connection.execute(
+                    updated = connection.execute(
                         """
                         UPDATE work_items
                            SET state = ?, lease_owner = ?, lease_token = ?,
@@ -264,11 +279,13 @@ class SqliteWorkStore:
                             owner,
                             token,
                             _to_text(lease_until),
-                            _to_text(now),
+                            moment,
                             work_id,
                             WorkState.QUEUED.value,
                         ),
                     )
+                    if updated.rowcount != 1:
+                        raise StoreError("selected work item could not be claimed")
                 claimed = connection.execute(
                     f"""
                     SELECT {_SELECT_COLUMNS} FROM work_items
@@ -277,6 +294,16 @@ class SqliteWorkStore:
                     """,
                     tuple(ids),
                 ).fetchall()
+                receipts = connection.executemany(
+                    """
+                    INSERT INTO work_attempt_receipts (
+                      work_id, attempt_no, phase, recorded_at, result_code
+                    ) VALUES (?, ?, 'claim', ?, 'claimed')
+                    """,
+                    ((row["id"], row["attempts"], moment) for row in claimed),
+                )
+                if receipts.rowcount != len(ids):
+                    raise StoreError("failed to record all claim receipts")
                 connection.commit()
         except sqlite3.Error as exc:
             raise StoreError("failed to claim work items") from exc
@@ -344,24 +371,14 @@ class SqliteWorkStore:
         )
 
     async def complete(self, *, work_id: str, token: str, summary: str | None) -> bool:
-        now = self._now()
         return await asyncio.to_thread(
-            self._update,
+            self._finish_attempt,
+            work_id,
+            token,
             """
-            UPDATE work_items
-               SET state = ?, result = ?, completed_at = ?, updated_at = ?,
-                   lease_owner = NULL, lease_token = NULL, lease_until = NULL
-             WHERE id = ? AND lease_token = ? AND state = ?
+            state = :completed, result = :summary, completed_at = :moment
             """,
-            (
-                WorkState.COMPLETED.value,
-                summary,
-                _to_text(now),
-                _to_text(now),
-                work_id,
-                token,
-                WorkState.RUNNING.value,
-            ),
+            {"completed": WorkState.COMPLETED.value, "summary": summary},
             "failed to complete the work item",
         )
 
@@ -376,95 +393,103 @@ class SqliteWorkStore:
     ) -> bool:
         if not error.strip():
             raise WorkConfigurationError("error: must be non-empty")
-        if terminal and retry_at is not None:
-            raise WorkConfigurationError(
-                "retry_at: must be None for a terminal failure"
-            )
-        if not terminal and retry_at is None:
-            raise WorkConfigurationError("retry_at: required for a retryable failure")
-        if retry_at is not None:
-            require_aware("retry_at", retry_at)
-        return await asyncio.to_thread(
-            self._fail, work_id, token, error, retry_at, terminal
-        )
 
-    def _fail(
-        self,
-        work_id: str,
-        token: str,
-        error: str,
-        retry_at: datetime | None,
-        terminal: bool,
-    ) -> bool:
-        now = self._now()
+        values: dict[str, object] = {"dead": WorkState.DEAD.value, "error": error}
         if terminal:
-            statement = """
-                UPDATE work_items
-                   SET state = CASE WHEN attempts >= max_attempts
-                                    THEN ? ELSE ? END,
-                       last_error = ?, completed_at = ?, updated_at = ?,
-                       lease_owner = NULL, lease_token = NULL, lease_until = NULL
-                 WHERE id = ? AND lease_token = ? AND state = ?
+            if retry_at is not None:
+                raise WorkConfigurationError(
+                    "retry_at: must be None for a terminal failure"
+                )
+            assignments = """
+                state = CASE WHEN attempts >= max_attempts THEN :dead ELSE :failed END,
+                last_error = :error, completed_at = :moment
             """
-            params: tuple[object, ...] = (
-                WorkState.DEAD.value,
-                WorkState.FAILED.value,
-                error,
-                _to_text(now),
-                _to_text(now),
-                work_id,
-                token,
-                WorkState.RUNNING.value,
-            )
+            values["failed"] = WorkState.FAILED.value
         else:
-            statement = """
-                UPDATE work_items
-                   SET state = CASE WHEN attempts >= max_attempts
-                                    THEN ? ELSE ? END,
-                       available_at = CASE WHEN attempts >= max_attempts
-                                           THEN available_at ELSE ? END,
-                       last_error = ?,
-                       completed_at = CASE WHEN attempts >= max_attempts
-                                           THEN ? ELSE NULL END,
-                       updated_at = ?, lease_owner = NULL, lease_token = NULL,
-                       lease_until = NULL
-                 WHERE id = ? AND lease_token = ? AND state = ?
+            if retry_at is None:
+                raise WorkConfigurationError(
+                    "retry_at: required for a retryable failure"
+                )
+            require_aware("retry_at", retry_at)
+            assignments = """
+                state = CASE WHEN attempts >= max_attempts THEN :dead ELSE :queued END,
+                available_at = CASE WHEN attempts >= max_attempts
+                                    THEN available_at ELSE :retry_at END,
+                last_error = :error,
+                completed_at = CASE WHEN attempts >= max_attempts THEN :moment END
             """
-            params = (
-                WorkState.DEAD.value,
-                WorkState.QUEUED.value,
-                _to_text(retry_at) if retry_at is not None else _to_text(now),
-                error,
-                _to_text(now),
-                _to_text(now),
-                work_id,
-                token,
-                WorkState.RUNNING.value,
-            )
-        return self._update(statement, params, "failed to record the failure")
+            values.update(queued=WorkState.QUEUED.value, retry_at=_to_text(retry_at))
+        return await asyncio.to_thread(
+            self._finish_attempt,
+            work_id,
+            token,
+            assignments,
+            values,
+            "failed to record the failure",
+        )
 
     async def defer(self, *, work_id: str, token: str, until: datetime) -> bool:
         require_aware("until", until)
         if until <= self._now():
             raise WorkConfigurationError("until: must be in the future")
         return await asyncio.to_thread(
-            self._update,
-            """
-            UPDATE work_items
-               SET state = ?, available_at = ?, updated_at = ?,
-                   lease_owner = NULL, lease_token = NULL, lease_until = NULL
-             WHERE id = ? AND lease_token = ? AND state = ?
-            """,
-            (
-                WorkState.WAITING.value,
-                _to_text(until),
-                _to_text(self._now()),
-                work_id,
-                token,
-                WorkState.RUNNING.value,
-            ),
+            self._finish_attempt,
+            work_id,
+            token,
+            "state = :waiting, available_at = :until",
+            {"waiting": WorkState.WAITING.value, "until": _to_text(until)},
             "failed to defer the work item",
         )
+
+    def _finish_attempt(
+        self,
+        work_id: str,
+        token: str,
+        assignments: str,
+        values: dict[str, object],
+        label: str,
+    ) -> bool:
+        try:
+            with closing(self._connect()) as connection, connection:
+                connection.execute("BEGIN IMMEDIATE")
+                moment = _to_text(self._now())
+                updated = connection.execute(
+                    f"""
+                    UPDATE work_items
+                       SET {assignments}, updated_at = :moment,
+                           lease_owner = NULL, lease_token = NULL, lease_until = NULL
+                     WHERE id = :work_id AND lease_token = :token AND state = :running
+                       AND lease_until > :moment
+                    """,
+                    values
+                    | {
+                        "work_id": work_id,
+                        "token": token,
+                        "running": WorkState.RUNNING.value,
+                        "moment": moment,
+                    },
+                )
+                if updated.rowcount != 1:
+                    return False
+
+                receipt = connection.execute(
+                    """
+                    INSERT INTO work_attempt_receipts (
+                      work_id, attempt_no, phase, recorded_at, result_code
+                    )
+                    SELECT id, attempts, 'finish', ?, CASE state
+                             WHEN 'queued' THEN 'retry_scheduled'
+                             WHEN 'waiting' THEN 'deferred'
+                             ELSE state END
+                      FROM work_items WHERE id = ?
+                    """,
+                    (moment, work_id),
+                )
+                if receipt.rowcount != 1:
+                    raise StoreError("failed to record the attempt ending receipt")
+                return True
+        except sqlite3.Error as exc:
+            raise StoreError(label) from exc
 
     async def resume(self, work_id: str) -> bool:
         now = self._now()

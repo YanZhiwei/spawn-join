@@ -109,8 +109,9 @@ instead cancel in-flight tasks and release recoverable leases.
 - The store is the source of truth; wake-ups are best-effort and polling is the fallback.
 - SQLite `claim` is atomic via `BEGIN IMMEDIATE`; one valid lease per item at a time.
 - Every execution write-back (heartbeat/complete/fail/defer) must carry the matching lease token;
-  stale writers are rejected (fencing). `resume`/`cancel` are host control-plane operations and
-  take no token.
+  stale writers are fenced. SQLite `complete`, `fail`, and `defer` check expiry in the write
+  transaction: at the deadline they return `False` without changing state or writing a receipt,
+  even before reclamation. Heartbeat behavior is unchanged; `resume`/`cancel` take no token.
 - Retries follow `RetryPolicy`; the effective stop is
   `min(WorkSpec.max_attempts, RetryPolicy.max_attempts)`: spec exhaustion becomes `dead`,
   an earlier policy stop becomes `failed`, and non-retryable failures become `failed`.
@@ -118,10 +119,23 @@ instead cancel in-flight tasks and release recoverable leases.
 - Exactly-once is not promised; executors should use the idempotency key or their own key.
 - Shutdown stops claiming, cancels and awaits in-flight work, requeues released items, and is idempotent.
 
+### SQLite attempt receipts
+
+Claims and accepted `complete`, `fail`, and `defer` operations record receipts in the same
+transaction as the state update. A rollback undoes both. Each receipt stores only the work ID,
+attempt number, sequence, phase, UTC time, and a result code: `claimed`, `completed`, `failed`,
+`dead`, `retry_scheduled`, or `deferred`. Receipts omit tokens, prompts, tool parameters,
+result summaries, and error text. Lease reclamation, heartbeat, and host control-plane operations
+do not create receipts. `prune` deletes receipts with their work items.
+Receipts are internal to SQLite; there is no new `WorkStore` method or public query.
+
 ## Configuration and defaults
 
-- `SqliteWorkStore(path)`: WAL, `busy_timeout=5000ms`, `schema_version=1`, creates the current
-  schema on first start. **No legacy `work.db` migration** (the product has not shipped).
+- `SqliteWorkStore(path)`: WAL, `busy_timeout=5000ms`, `schema_version=1`. Opening an existing
+  agent-work v1 database adds the receipt table without changing work states or backfilling.
+  Pre-upgrade attempts can record an actual ending after upgrade. Stop old writers before
+  switching versions; old code can still open the v1 database but does not write receipts.
+  Other applications' `work.db` files and unknown schema versions are not migrated.
 - `LeasePolicy(seconds=60, heartbeat_seconds=20)`; heartbeats only extend.
 - `RetryPolicy(max_attempts=3, base_seconds=1, multiplier=2, jitter=0)`.
 - `ConcurrencyPolicy(max_concurrency=2, claim_batch=1, poll_interval_seconds=1)`.
