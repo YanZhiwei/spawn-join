@@ -25,6 +25,49 @@ _PROTOCOLS = ("chat_completions", "responses", "anthropic_messages")
 RunPytest = Callable[[list[str], dict[str, str]], subprocess.CompletedProcess[str]]
 
 
+def _tool_response(response: bytes, protocol: str) -> bytes:
+    document = json.loads(response)
+    arguments = {"reference": "demo-42"}
+    if protocol == "responses":
+        document["output"] = [
+            {
+                "id": "fc_local",
+                "call_id": "call_local",
+                "type": "function_call",
+                "name": "LookupStatus",
+                "arguments": json.dumps(arguments),
+                "status": "completed",
+            }
+        ]
+    elif protocol == "anthropic_messages":
+        document["stop_reason"] = "tool_use"
+        document["content"] = [
+            {
+                "id": "toolu_local",
+                "type": "tool_use",
+                "name": "LookupStatus",
+                "input": arguments,
+            }
+        ]
+    else:
+        choice = document["choices"][0]
+        choice["finish_reason"] = "tool_calls"
+        choice["message"].update(
+            content=None,
+            tool_calls=[
+                {
+                    "id": "call_local",
+                    "type": "function",
+                    "function": {
+                        "name": "LookupStatus",
+                        "arguments": json.dumps(arguments),
+                    },
+                }
+            ],
+        )
+    return json.dumps(document).encode()
+
+
 def _frames(protocol: str, empty: bool) -> list[bytes]:
     text = "" if empty else "Hello from the local provider."
     if protocol == "chat_completions":
@@ -188,34 +231,17 @@ def provider() -> Iterator[LocalProvider]:
                             "input_tokens"
                         ] = "synthetic-private-response-value"
                         response = json.dumps(document).encode()
-                    if state.mode in {
-                        "tool_calling",
-                        "structured_output",
-                        "invalid_schema",
-                    }:
+                    if state.mode == "tool_calling":
+                        response = _tool_response(response, protocol)
+                    elif state.mode in {"structured_output", "invalid_schema"}:
                         document = json.loads(response)
-                        choice = document["choices"][0]
-                        message = choice["message"]
-                        if state.mode == "tool_calling":
-                            choice["finish_reason"] = "tool_calls"
-                            message["content"] = None
-                            message["tool_calls"] = [
-                                {
-                                    "id": "call_local",
-                                    "type": "function",
-                                    "function": {
-                                        "name": "LookupStatus",
-                                        "arguments": '{"reference":"demo-42"}',
-                                    },
-                                }
-                            ]
-                        else:
-                            status_text = (
-                                "ready"
-                                if state.mode == "structured_output"
-                                else "private-invalid-status"
-                            )
-                            message["content"] = json.dumps({"status": status_text})
+                        message = document["choices"][0]["message"]
+                        status_text = (
+                            "ready"
+                            if state.mode == "structured_output"
+                            else "private-invalid-status"
+                        )
+                        message["content"] = json.dumps({"status": status_text})
                         response = json.dumps(document).encode()
                     self.wfile.write(response)
                 else:
@@ -345,7 +371,7 @@ def test_disabled_live_ignores_keys_and_config(
         [_LIVE, "--live-model-file", str(config)], {"LIVE_TEST_KEY": _KEY}
     )
     assert result.returncode == 0, _output(result)
-    assert "8 skipped" in result.stdout
+    assert "10 skipped" in result.stdout
     assert provider.requests == []
 
 
@@ -365,7 +391,7 @@ def test_live_collect_only_does_not_load_config(
         {},
     )
     assert result.returncode == 0, _output(result)
-    assert "8 tests collected" in result.stdout
+    assert "10 tests collected" in result.stdout
     assert provider.requests == []
 
 
@@ -379,7 +405,7 @@ def test_all_protocols_invoke_and_stream_share_one_session(
         {"LIVE_TEST_KEY": _KEY},
     )
     assert result.returncode == 0, _output(result)
-    assert "6 passed" in result.stdout and "2 skipped" in result.stdout
+    assert "6 passed" in result.stdout and "4 skipped" in result.stdout
     assert len(provider.requests) == 6
     for path, budget_field in (
         ("/v1/chat/completions", "max_completion_tokens"),
@@ -467,25 +493,66 @@ def test_live_preflight_fails_without_request(
 
 
 @pytest.mark.parametrize(
-    ("capability", "mode"),
+    ("protocol", "capability", "mode", "expected_path", "tool_choice"),
     [
-        ("tool_calling", "tool_calling"),
-        ("tool_calling", "success"),  # Plain text is not a tool call.
-        ("structured_output", "structured_output"),
-        ("structured_output", "invalid_schema"),
+        (
+            "chat_completions",
+            "tool_calling",
+            "tool_calling",
+            "/v1/chat/completions",
+            {"type": "function", "function": {"name": "LookupStatus"}},
+        ),
+        (
+            "chat_completions",
+            "tool_calling",
+            "success",
+            "/v1/chat/completions",
+            {"type": "function", "function": {"name": "LookupStatus"}},
+        ),
+        (
+            "responses",
+            "responses_tool_calling",
+            "tool_calling",
+            "/v1/responses",
+            {"type": "function", "name": "LookupStatus"},
+        ),
+        (
+            "anthropic_messages",
+            "anthropic_messages_tool_calling",
+            "tool_calling",
+            "/v1/messages",
+            {"type": "tool", "name": "LookupStatus"},
+        ),
+        (
+            "chat_completions",
+            "structured_output",
+            "structured_output",
+            "/v1/chat/completions",
+            None,
+        ),
+        (
+            "chat_completions",
+            "structured_output",
+            "invalid_schema",
+            "/v1/chat/completions",
+            None,
+        ),
     ],
 )
 def test_live_capability_uses_one_native_request(
     tmp_path: Path,
     provider: LocalProvider,
     run_pytest: RunPytest,
+    protocol: str,
     capability: str,
     mode: str,
+    expected_path: str,
+    tool_choice: dict[str, object] | None,
 ) -> None:
     provider.mode = mode
     config = _catalog(tmp_path, provider)
     document = yaml.safe_load(config.read_text(encoding="utf-8"))
-    entry = document["models"]["chat_completions"].copy()
+    entry = document["models"][protocol].copy()
     if capability == "structured_output":
         # LangChain's with_structured_output would fall back for this model name.
         entry["model"] = "gpt-4"
@@ -501,14 +568,12 @@ def test_live_capability_uses_one_native_request(
         ],
         {"LIVE_TEST_KEY": _KEY},
     )
-    assert result.returncode == (0 if mode == capability else 1), _output(result)
+    expected_exit = 0 if mode in {"tool_calling", "structured_output"} else 1
+    assert result.returncode == expected_exit, _output(result)
     [(path, body, _)] = provider.requests
-    assert path == "/v1/chat/completions"
-    if capability == "tool_calling":
-        assert body["tool_choice"] == {
-            "type": "function",
-            "function": {"name": "LookupStatus"},
-        }
+    assert path == expected_path
+    if tool_choice is not None:
+        assert body["tool_choice"] == tool_choice
     else:
         response_format = cast("dict[str, object]", body["response_format"])
         schema = cast("dict[str, object]", response_format["json_schema"])

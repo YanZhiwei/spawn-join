@@ -29,6 +29,7 @@ Repository = "https://github.com/YanZhiwei/spawn-join"
 dev = [
     "anyio>=4.15,<5",
     "black>=26.10.1,<27",
+    "coverage>=7.18.1,<8",
     "isort>=9.0.2,<10",
     "pyright>=1.1.414,<2",
     "pytest>=9.1.1,<10",
@@ -44,6 +45,15 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 markers = ["live: explicitly enabled calls to a configured model provider"]
+
+[tool.coverage.run]
+branch = true
+source = ["spawn_join_llm_provider_langchain"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 97
+precision = 2
 
 [tool.ruff.lint.isort]
 known-first-party = ["spawn_join_common", "spawn_join_llm_provider", "spawn_join_llm_provider_langchain"]

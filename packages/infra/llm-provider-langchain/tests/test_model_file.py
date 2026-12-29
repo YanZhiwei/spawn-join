@@ -82,6 +82,22 @@ def test_recursive_alias_is_rejected(tmp_path: Path) -> None:
         load_yaml_document(path)
 
 
+def test_yaml_allows_reusing_a_nonrecursive_alias(tmp_path: Path) -> None:
+    path = _write(tmp_path, "primary: &options {stop: [end]}\nbackup: *options\n")
+
+    assert load_yaml_document(path) == {
+        "primary": {"stop": ["end"]},
+        "backup": {"stop": ["end"]},
+    }
+
+
+def test_yaml_rejects_an_unhashable_mapping_key(tmp_path: Path) -> None:
+    path = _write(tmp_path, "? [one, two]\n: value\n")
+
+    with pytest.raises(ConfigurationError, match="not valid YAML at line"):
+        load_yaml_document(path)
+
+
 def test_non_utf8_file_reports_path(tmp_path: Path) -> None:
     path = tmp_path / "invalid.yaml"
     path.write_bytes(b"\xff\xfe\x00")
@@ -123,8 +139,11 @@ def test_non_mapping_document_is_returned_for_schema_validation(
     assert document == ["one", "two"]
 
 
-def test_null_document_is_returned_for_schema_validation(tmp_path: Path) -> None:
-    document = load_yaml_document(_write(tmp_path, "null\n"))
+@pytest.mark.parametrize("content", ["null\n", ""])
+def test_null_document_is_returned_for_schema_validation(
+    tmp_path: Path, content: str
+) -> None:
+    document = load_yaml_document(_write(tmp_path, content))
 
     assert document is None
 
@@ -173,6 +192,19 @@ def _multi_model_yaml() -> str:
         "    model: claude-test\n"
         "    api_key_env: ANTHROPIC_API_KEY\n"
     )
+
+
+def test_catalog_rejects_padded_key_with_entry_context(tmp_path: Path) -> None:
+    catalog = _catalog(tmp_path, _single_model_yaml())
+    key = " synthetic-padded-key "
+
+    with pytest.raises(
+        ConfigurationError, match=r"models\.fast: API key must be non-empty"
+    ) as excinfo:
+        catalog.create_chat_model(environ={"OPENAI_API_KEY": key})
+
+    assert isinstance(excinfo.value.__cause__, ConfigurationError)
+    assert key.strip() not in str(excinfo.value)
 
 
 def test_single_model_without_default(tmp_path: Path) -> None:

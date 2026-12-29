@@ -676,10 +676,20 @@ uv lock --check --directory packages/infra/llm-provider-langchain
 uv sync --locked --directory packages/infra/llm-provider-langchain
 ```
 
-Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
+Development tools (Black/isort, Ruff, Pyright, pytest, Coverage.py) are in the package dev group.
 Default tests cover construction, configuration, and real SDK requests against test-owned local
-HTTP/SSE servers. They contact no external Provider and use no real credentials. The eight scenarios
+HTTP/SSE servers. They contact no external Provider and use no real credentials. The ten scenarios
 in `tests/live/` are skipped by default.
+
+Reproduce the CI unit coverage check from the repository root. It measures this package's
+statements and branches, excludes integration, live, and runner entry-point checks, and fails
+`coverage report` below 97% total coverage:
+
+```powershell
+$provider = 'packages/infra/llm-provider-langchain'
+uv run --locked --no-sync --directory $provider coverage run -m pytest -q --ignore=tests/integration --ignore=tests/live --ignore=tests/test_live_entrypoints.py
+uv run --locked --no-sync --directory $provider coverage report
+```
 
 ### Live tests with real keys
 
@@ -714,15 +724,21 @@ $provider = 'packages/infra/llm-provider-langchain'
 uv run --locked --no-sync --no-env-file --project $provider pytest -q --live-env-file "$provider/.env" "$provider/tests/live/test_live_invoke.py" "$provider/tests/live/test_live_streaming.py" --run-live --live-model-file "$provider/tests/live/model.local.yaml"
 ```
 
-**Optional capability checks.** Add a `tool_calling` or `structured_output` entry under `models`
-in the local catalog using the `chat_completions` entry's shape. Choose a model that explicitly
-supports that capability. Missing capability entries are skipped. Use `--live-model NAME` to
-select an existing entry for an individual check.
+**Optional capability checks.** Copy the matching protocol entry under `models` using the alias
+below and choose a model that explicitly supports the capability. Missing capability entries are
+skipped. Use `--live-model NAME` to select an existing entry of the same protocol for one check.
 
-- `test_live_capabilities.py::test_tool_calling` checks the simulated tool name and arguments in
-  one request. The tool is never executed.
-- `test_live_capabilities.py::test_structured_output` explicitly requests native `response_format: json_schema`
-  and validates the response against a strict schema.
+| Protocol | Default alias | Function in `test_live_capabilities.py` |
+| --- | --- | --- |
+| `chat_completions` | `tool_calling` | `test_tool_calling` |
+| `responses` | `responses_tool_calling` | `test_responses_tool_calling` |
+| `anthropic_messages` | `anthropic_messages_tool_calling` | `test_anthropic_messages_tool_calling` |
+| `chat_completions` | `structured_output` | `test_structured_output` |
+
+Each tool check makes one request and validates the returned tool name and arguments without
+executing the tool. The structured-output check requests native `response_format: json_schema`
+and validates the response against a strict schema. For Anthropic, choose a configuration that
+supports forcing a named tool and leave incompatible thinking modes disabled.
 
 Run or debug the function in Zed as described below. On the command line, replace the two test
 file arguments above with `"$provider/tests/live/test_live_capabilities.py::test_tool_calling"`

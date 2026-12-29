@@ -1,7 +1,8 @@
 # Copy to model.local.yaml and replace the model IDs with models you can access.
 # Keys belong in the process environment or an explicitly loaded .env file.
-# To opt into capability checks, copy the chat_completions entry under
-# tool_calling or structured_output and use a model that supports that capability.
+# For optional checks, copy the matching protocol entry to tool_calling or
+# structured_output (chat_completions), responses_tool_calling, or
+# anthropic_messages_tool_calling. Choose a model that supports the capability.
 schema_version: 1
 default: chat_completions
 models:
