@@ -32,6 +32,9 @@ It does not redefine messages, content blocks, tools, requests/responses, stream
 - [Security](#security)
 - [Design boundaries](#design-boundaries)
 - [Development and verification](#development-and-verification)
+  - [Live tests with real keys](#live-tests-with-real-keys)
+  - [Zed shortcuts](#zed-shortcuts)
+  - [GitHub manual live job](#github-manual-live-job)
 - [Related packages](#related-packages)
 - [Maintenance and releases](#maintenance-and-releases)
 
@@ -52,7 +55,7 @@ valid. This package solves the **configuration boundary**:
 `0.0.1.dev0`, early development; Python `>=3.11`. The factory performs offline construction
 and validation; the returned model can make real requests when invoked:
 
-- no real Provider requests;
+- construction sends no real Provider requests; live tests call providers only when explicitly enabled;
 - no channel HTTP, `ChannelPool`, routing, or health-based selection;
 - `max_retries=0` by default, without hiding SDK retries.
 
@@ -668,8 +671,108 @@ uv sync --locked --directory packages/infra/llm-provider-langchain
 ```
 
 Development tools (Black/isort, Ruff, Pyright, pytest) are in the package dev group.
-Default tests cover model construction, configuration parsing, and offline request
-conversion; they use no network and no real credentials.
+Default tests cover construction, configuration, and real SDK requests against test-owned local
+HTTP/SSE servers. They contact no external Provider and use no real credentials. The eight scenarios
+in `tests/live/` are skipped by default.
+
+### Live tests with real keys
+
+From the repository root, prepare the environment and copy the [model template](tests/live/model.example.yaml)
+to `model.local.yaml` in the same directory (Git ignores it). Replace the selected entries' `endpoint`
+and `model`, keeping only credential variable names in `api_key_env`. Use the ignored package-root
+`packages/infra/llm-provider-langchain/.env` for local keys. You can also pass the repository-root `.env`
+explicitly or supply keys through the process environment. The tests never discover `.env` implicitly.
+Each function selects the entry matching its protocol name (`chat_completions`, `responses`, or
+`anthropic_messages`).
+
+```powershell
+uv sync --locked --directory packages/infra/llm-provider-langchain
+Copy-Item packages/infra/llm-provider-langchain/tests/live/model.example.yaml packages/infra/llm-provider-langchain/tests/live/model.local.yaml
+```
+
+Explicitly run one Chat Completions text check (one inference request):
+
+```powershell
+uv run --locked --no-sync --no-env-file --project packages/infra/llm-provider-langchain pytest -q --live-env-file packages/infra/llm-provider-langchain/.env packages/infra/llm-provider-langchain/tests/live/test_live_invoke.py::test_chat_completions --run-live --live-model-file packages/infra/llm-provider-langchain/tests/live/model.local.yaml
+```
+
+`--live-env-file` passes an optional credential file to pytest. Process variables take precedence.
+Use `.env` as the path for a key file at the repository root. Select `test_live_streaming.py` for a complete stream, or change the function to
+`test_responses` or `test_anthropic_messages`. Append `--live-model NAME` for a different catalog alias;
+its protocol must match the selected function. Running one entry requires no other entry's key.
+
+After configuring the three entries and their credentials, run the six base smoke cases:
+
+```powershell
+$provider = 'packages/infra/llm-provider-langchain'
+uv run --locked --no-sync --no-env-file --project $provider pytest -q --live-env-file "$provider/.env" "$provider/tests/live/test_live_invoke.py" "$provider/tests/live/test_live_streaming.py" --run-live --live-model-file "$provider/tests/live/model.local.yaml"
+```
+
+**Optional capability checks.** Add a `tool_calling` or `structured_output` entry under `models`
+in the local catalog using the `chat_completions` entry's shape. Choose a model that explicitly
+supports that capability. Missing capability entries are skipped. Use `--live-model NAME` to
+select an existing entry for an individual check.
+
+- `test_live_capabilities.py::test_tool_calling` checks the simulated tool name and arguments in
+  one request. The tool is never executed.
+- `test_live_capabilities.py::test_structured_output` explicitly requests native `response_format: json_schema`
+  and validates the response against a strict schema.
+
+Run or debug the function in Zed as described below. On the command line, replace the two test
+file arguments above with `"$provider/tests/live/test_live_capabilities.py::test_tool_calling"`
+or the corresponding structured-output target. Add `-rs` to show skip reasons.
+
+Execution rules:
+
+- `-m live` selects the category; `--run-live` enables calls. Default runs skip even when keys exist.
+  `--collect-only` lists scenarios without reading the live file or constructing clients.
+- Enabled runs fail for missing files, unknown entries, missing/blank keys, protocol mismatches or
+  invalid budgets. Explicit execution without any successfully executed live case exits nonzero.
+- `max_retries` must be `0`, `timeout_seconds` must be in `(0, 120]`, and an explicit
+  `options.max_output_tokens` must be in `1..4096`. The template uses 30 seconds/256 tokens and
+  Responses `store: false`. Reasoning models may need a larger budget within that range to produce
+  visible text.
+- Text checks require an `AIMessage` with visible text. Stream checks consume LangChain's public `astream`
+  through completion and require visible text. Inspect raw gateway SSE terminal frames separately with an HTTP tool.
+  The deadline covers the whole call. The AnyIO session closes SDK clients at teardown.
+- Authentication failures, rate limits, timeouts, empty streams and SDK stream errors fail. Tests disable retries,
+  redirects, tracing, and SDK call logs. Failures report available exception types, HTTP status, recognized provider
+  codes, and validated request IDs. Keys, endpoints, and raw responses stay out of the output.
+- Use synthetic prompts and a dedicated test account. Token limits are not spending limits;
+  configure account quotas at the provider. Skips and passing local protocol regressions do not
+  establish real-provider verification.
+
+### Zed shortcuts
+
+The root [`.zed/tasks.json`](../../../.zed/tasks.json) provides `LLM live: current test`.
+Prepare `tests/live/model.local.yaml` and supply the key in the optional package-root `.env` or in
+Zed's inherited environment. The task explicitly reads `packages/infra/llm-provider-langchain/.env`;
+the file may be absent and process variables take precedence. Place the cursor on a live test
+function, then use `task: spawn` → select the task. After editing, use `task: rerun` for the same target.
+The task uses this package's locked uv project, repository-root CWD, separate path arguments and
+no concurrent instances. Ordinary Python test buttons retain the default offline entry point.
+
+For debugging, select this package's `.venv` as Zed's Python toolchain and set a breakpoint on the
+`model.ainvoke(...)` or `model.astream(...)` call. Press **F4** or run `debugger: start`, then choose
+**`Debug Live: current test`**. The [Debugpy profile](../../../.zed/debug.json) runs the same pytest
+selection and lets you step into the SDK. Both IDE entry points require exactly one test function.
+If the cursor selects a whole file, pytest fails before sending a request. Time paused at a breakpoint
+counts toward an active deadline. For longer inspection, first break on `async with live_model(...)`.
+Zed's Agent panel and this package's process environment or credential file supply their own keys.
+
+### GitHub manual live job
+
+Maintainers manually trigger [LLM Provider Live](../../../.github/workflows/llm-provider-live.yml),
+selecting a `protocol` and accessible `model` to run its text and streaming checks. First create the
+repository's `llm-live` environment, restrict its deployment branch policy to the default branch,
+and configure the relevant `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` secret. Set that environment's
+`OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` secret for a compatible endpoint; otherwise the template's
+official endpoint is used.
+
+The workflow checks the default branch before checkout and injects only the selected key into the
+calling step. Temporary YAML references `LIVE_API_KEY`; no responses or recordings are uploaded.
+This job is separate from the required offline `Quality Gate`. Adding local configuration does not
+configure the environment or execute the remote job; actual verification belongs to its run record.
 
 When adding a protocol or option, maintainers must:
 
@@ -698,7 +801,8 @@ See [LICENSE](LICENSE).
 ## Maintenance and releases
 
 Owned by the SpawnJoin repository maintainers (author: Yan Zhiwei). Source lives in
-`src/spawn_join_llm_provider_langchain/`; `tests/` contains offline contracts and fixtures.
+`src/spawn_join_llm_provider_langchain/`; `tests/` contains offline contracts, local integration regressions,
+and explicitly enabled live scenarios.
 Development requires uv 0.7.13+ and Python 3.11+. Report issues with a minimal configuration
 without credentials. This package is versioned independently and is not published; release automation
 is not configured. Public API changes require synchronized tests, both README languages,

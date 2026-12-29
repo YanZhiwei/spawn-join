@@ -1,0 +1,91 @@
+name: LLM Provider Live
+
+"on":
+  workflow_dispatch:
+    inputs:
+      protocol:
+        description: Protocol to verify (two inference requests)
+        required: true
+        type: choice
+        options:
+          - chat_completions
+          - responses
+          - anthropic_messages
+      model:
+        description: Model ID available to the selected test account
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-provider-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: llm-live
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/infra/llm-provider-langchain
+    env:
+      LIVE_PROTOCOL: ${{ inputs.protocol }}
+      LIVE_MODEL: ${{ inputs.model }}
+    steps:
+      - name: Require the default branch
+        id: require-trusted-ref
+        working-directory: ${{ github.workspace }}
+        env:
+          TRUSTED_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF" != "$TRUSTED_REF" ]; then
+            echo "Live checks require the default branch." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: '0.13.5'
+          enable-cache: true
+          cache-dependency-glob: 'packages/**/uv.lock'
+      - name: Sync locked dependencies
+        run: uv sync --locked
+      - name: Prepare a single target without credentials
+        id: prepare-live
+        env:
+          LIVE_MODEL_FILE: ${{ runner.temp }}/live-model.yaml
+          LIVE_ENDPOINT: ${{ secrets[inputs.protocol == 'anthropic_messages' && 'ANTHROPIC_BASE_URL' || 'OPENAI_BASE_URL'] }}
+        run: |
+          uv run --locked --no-sync python - <<'PY'
+          import os
+          from pathlib import Path
+          import yaml
+
+          protocol = os.environ["LIVE_PROTOCOL"]
+          template = yaml.safe_load(Path("tests/live/model.example.yaml").read_text(encoding="utf-8"))
+          entry = template["models"][protocol]
+          entry["model"] = os.environ["LIVE_MODEL"]
+          entry["api_key_env"] = "LIVE_API_KEY"
+          if os.environ.get("LIVE_ENDPOINT"):
+              entry["endpoint"] = os.environ["LIVE_ENDPOINT"]
+          document = {"schema_version": 1, "default": protocol, "models": {protocol: entry}}
+          Path(os.environ["LIVE_MODEL_FILE"]).write_text(yaml.safe_dump(document), encoding="utf-8")
+          PY
+      - name: Run the selected text and stream checks
+        id: run-live
+        env:
+          LIVE_MODEL_FILE: ${{ runner.temp }}/live-model.yaml
+          LIVE_API_KEY: ${{ secrets[inputs.protocol == 'anthropic_messages' && 'ANTHROPIC_API_KEY' || 'OPENAI_API_KEY'] }}
+        run: |
+          uv run --locked --no-sync pytest -q --run-live --live-model-file "$LIVE_MODEL_FILE" \
+            "tests/live/test_live_invoke.py::test_${LIVE_PROTOCOL}" \
+            "tests/live/test_live_streaming.py::test_${LIVE_PROTOCOL}"

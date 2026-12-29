@@ -2452,6 +2452,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "anyio", specifier = ">=4.15,<5" },
     { name = "black", specifier = ">=26.10.1,<27" },
     { name = "isort", specifier = ">=9.0.2,<10" },
     { name = "pyright", specifier = ">=1.1.414,<2" },

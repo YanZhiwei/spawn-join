@@ -13,6 +13,7 @@
 | 受影响包 | `uv sync --locked --directory <path>`，再运行 `uv run --locked --no-sync --directory <path> pytest -q` | 选取受影响包及下游。`agent-deepagents` 同步时加 `--extra mcp`。 | 日常检查走各包原生 pytest。 |
 | Personal Agent MCP | 默认套件完成后，`uv sync --locked --extra mcp --directory packages/apps/personal-agent`，再运行 `uv run --locked --no-sync --directory packages/apps/personal-agent pytest -q tests/test_mcp_host.py` | 本地 MCP 夹具可启动；CI 先确认 `fastmcp`、`mcp` 和 `langchain.mcp` 可导入。 | 默认环境与 MCP 环境分别验证。 |
 | 锁文件 | `uv lock --check --directory <path>` | 包路径和锁文件均存在。 | 发布流程执行此检查。 |
+| LLM Provider live | [包 README 的单用例/整套命令](../../packages/infra/llm-provider-langchain/README.md#真实-key-live-测试)，同入口可由 `.zed/tasks.json` 运行、`.zed/debug.json` 单步调试 | 显式 `--run-live --live-model-file PATH`、选中条目 Key、模型权限与调用预算。 | 默认跳过；collect-only 不调用；启用后缺配置/Key、外部错误或无实际 live 成功结果非零。 |
 | 治理文档 | `python3 .specify/extensions/delivery/scripts/governance_template.py check <template-id> <path> --require-managed`，配合 `git diff --check` 与链接核对 | 使用 `list` 获取模板和路径。Git 仓库移植检查见 [Harness](harness.md)。 | 检查标记、章节和表格结构；语义及双语一致性由评审核对。 |
 
 <!-- sd-section: rule-owners -->
@@ -39,6 +40,7 @@
 | --- | --- | --- | --- | --- |
 | PR 测试 | CI 的 `pytest` 与 `quality-gate` | Ubuntu 套件与 PR 对应结果；本地在实际平台执行同类命令。 | Windows 目录链接和事件循环差异需要单独记录。 | 合并须遵守 `main` Ruleset。 |
 | 发布产物 | 手动发布时构建 wheel/sdist，再从候选 wheel 安装并检查依赖、包导入和两个已安装 CLI。 | 在用锁文件配置运行依赖的独立环境验证，之后上传 Release 产物与更新 PEP 503 索引。 | 验证范围为发布候选和锁定依赖。历史版本升级、真实 Provider 和远端索引可用性分别验收。 | 验证失败停止本次发布。 |
+| 手动 Provider live | [LLM Provider Live](../../.github/workflows/llm-provider-live.yml) | 维护者配置 `llm-live` environment（仅默认分支）及对应 Key 后手动选择一个协议/模型，执行文本与流式两条检查。 | 本地工作流/配置生成检查不证明远端 environment 已配置或服务已调用；token 预算不等于金额额度。 | 独立于日常 required Quality Gate；保留该次真实运行、失败与跳过证据。 |
 | 扩展与静态检查 | [Harness](harness.md)、包 dev 依赖 | 当前使用原生 pytest、评审和 SD 辅助检查。 | Ruff、Black、isort、Pyright、覆盖率和文档检查未纳入 CI。 | 项目规则由各自拥有者评审。 |
 
 <!-- sd-section: gate-coverage -->
@@ -51,7 +53,7 @@
 | 交付审查和证据 | Feature、高风险 Bugfix、PR | [Constitution](../../.specify/memory/constitution.md)、[PR 模板](../../.github/pull_request_template.md) | required | configured: 人工审查并记录适用证据，GitHub 当前未设固定审批人数。 |
 | 治理、宿主与架构 | 适用文档、宿主、跨包契约 | SD 模板与 Git 策略助手、包契约测试及人工评审 | advisory | configured: 模板和 Git 检查可本地执行，架构约束的语义由评审核对。 |
 | 静态分析和依赖边界自动化 | `packages/` | 现有 dev 工具声明，尚无仓库级检查或基线 | proposed | not-configured: dev 依赖存在，CI 暂未调用统一工具或依赖检查器。 |
-| 实时 Provider | `packages/infra/llm-channel/tests/test_live.py` | pytest 环境开关 | advisory | configured: 按 [测试策略](testing-policy.md) 授权运行，默认离线跳过。 |
+| 实时 Provider | `packages/infra/llm-channel/tests/test_live.py`、`packages/infra/llm-provider-langchain/tests/live/` 与手动 live workflow | pytest 显式开关、选中模型配置与环境秘密 | advisory | configured: 按 [测试策略](testing-policy.md) 授权运行，默认离线跳过；environment 配置及真实远端结果须单独验证。 |
 | 密钥检查与推送保护 | GitHub 仓库 | GitHub Secret Scanning 与 Push Protection | advisory | configured: 仓库启用两项设置，证据来自 GitHub 设置，产品 CI 不执行统一依赖漏洞扫描。 |
 
 表格记录持续适用的义务。执行次数、跳过、失败、修复和剩余风险由对应候选的 PR、CI 或发布记录保存。
