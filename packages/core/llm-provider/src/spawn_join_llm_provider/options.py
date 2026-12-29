@@ -1,6 +1,7 @@
 """Protocol-native option contracts shared by channel and LangChain adapters."""
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Literal, TypeAlias, cast
 
@@ -156,6 +157,7 @@ class AnthropicMessagesOptions:
     stop_sequences: tuple[str, ...] | None = None
     thinking: AnthropicThinking | None = None
     reasoning_effort: ReasoningEffort | None = None
+    anthropic_version: str | None = None
 
     def __post_init__(self) -> None:
         _require_range(self.temperature, minimum=0.0, maximum=1.0, field="temperature")
@@ -182,6 +184,15 @@ class AnthropicMessagesOptions:
                     "thinking budget_tokens must be less than max_output_tokens"
                 )
         _require_reasoning_effort(self.reasoning_effort, field="reasoning_effort")
+        if self.anthropic_version is not None:
+            try:
+                version_date = date.fromisoformat(self.anthropic_version)
+                if version_date.isoformat() != self.anthropic_version:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise ConfigurationError(
+                    "anthropic_version must be a YYYY-MM-DD date string"
+                ) from None
 
 
 ProtocolOptions: TypeAlias = (

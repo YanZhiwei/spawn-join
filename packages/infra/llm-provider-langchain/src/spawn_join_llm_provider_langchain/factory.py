@@ -102,10 +102,12 @@ def _anthropic_model(
     token_limit: _AnthropicTokenLimit = {}
     if options is not None and options.max_output_tokens is not None:
         token_limit["max_tokens_to_sample"] = options.max_output_tokens
+    version = options.anthropic_version if options is not None else None
     return ChatAnthropic(
         model_name=config.model,
         api_key=api_key,
         base_url=config.endpoint,
+        default_headers={"anthropic-version": version} if version is not None else None,
         timeout=config.timeout_seconds,
         max_retries=config.max_retries,
         temperature=options.temperature if options is not None else None,

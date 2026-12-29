@@ -146,6 +146,7 @@ class AnthropicInput(FileInput):
     stop_sequences: OptionalStrings = None
     thinking: Annotated[AnthropicThinking | None, BeforeValidator(_thinking)] = None
     reasoning_effort: OptionalText = None
+    anthropic_version: OptionalText = None
 
     def to_options(self) -> AnthropicMessagesOptions:
         return AnthropicMessagesOptions(
@@ -156,4 +157,5 @@ class AnthropicInput(FileInput):
             stop_sequences=self.stop_sequences,
             thinking=self.thinking,
             reasoning_effort=cast(ReasoningEffort | None, self.reasoning_effort),
+            anthropic_version=self.anthropic_version,
         )

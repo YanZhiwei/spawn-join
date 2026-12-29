@@ -191,6 +191,20 @@ def test_anthropic_defaults() -> None:
     assert options.thinking is None
     assert options.stop_sequences is None
     assert options.reasoning_effort is None
+    assert options.anthropic_version is None
+
+
+def test_anthropic_accepts_api_version() -> None:
+    options = AnthropicMessagesOptions(anthropic_version="2023-06-01")
+    assert options.anthropic_version == "2023-06-01"
+
+
+@pytest.mark.parametrize(
+    "version", ["", "20230601", "2023-02-29", "2023-06-01\r\n", 20230601]
+)
+def test_anthropic_rejects_invalid_api_version(version: object) -> None:
+    with pytest.raises(ConfigurationError, match="anthropic_version"):
+        AnthropicMessagesOptions(anthropic_version=cast(str, version))
 
 
 @pytest.mark.parametrize("effort", ["low", "medium", "high"])
