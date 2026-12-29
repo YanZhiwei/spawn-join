@@ -105,18 +105,29 @@ await runner.astop()   # 停止领取、释放在飞租约、关闭 notifier，�
 
 - Store 是真相；唤醒只是 best-effort，丢失时由轮询兜底；
 - `claim` 在 SQLite 中通过 `BEGIN IMMEDIATE` 原子领取；同一任务同一时刻只有一个有效租约；
-- 所有执行写回（heartbeat/complete/fail/defer）必须携带匹配的 lease token；过期执行者的写回被拒绝
-  （fencing）。`resume`/`cancel` 是宿主控制面操作，不需要 token；
+- 所有执行写回（heartbeat/complete/fail/defer）必须携带匹配的 lease token（fencing）。
+  SQLite 的 `complete`、`fail`、`defer` 在写入事务内检查租约：达到到期时间即返回 `False`，
+  即使尚未回收，也不更新状态或写回执。心跳规则不变；`resume`/`cancel` 不需要 token；
 - 重试按 `RetryPolicy` 退避；实际停止点为 `min(WorkSpec.max_attempts, RetryPolicy.max_attempts)`：
   spec 耗尽进入 `dead`，policy 提前停止进入 `failed`；不可重试失败进入 `failed`；
 - `waiting` 不会被自动领取，宿主必须调用 `resume`；
 - 不承诺 exactly-once；执行器应使用 `idempotency_key` 或外部幂等键；
 - 关闭停止 claim、取消并等待在途任务、重新排队已释放任务，幂等。
 
+### SQLite 尝试回执
+
+领取与获准的 `complete`、`fail`、`defer` 在原状态写入事务中记录回执；回滚同时撤销状态和回执。
+每条回执只保存工作 ID、尝试编号、顺序号、阶段、UTC 时间与结果码：`claimed`、`completed`、
+`failed`、`dead`、`retry_scheduled` 或 `deferred`。不保存 token、提示、工具参数、结果摘要或错误正文。
+租约回收、心跳及宿主控制面操作不产生回执；`prune` 删除工作项时一并清理其回执。
+回执为 SQLite 内部数据，不新增 `WorkStore` 方法或公共查询。
+
 ## 配置与默认值
 
-- `SqliteWorkStore(path)`：WAL、`busy_timeout=5000ms`、`schema_version=1`，首启创建当前 schema；
-  **不提供旧 `work.db` 迁移**（产品未上线）。
+- `SqliteWorkStore(path)`：WAL、`busy_timeout=5000ms`、`schema_version=1`。打开已有 agent-work v1
+  数据库时只增建回执表，不改工作状态、不补写历史；旧尝试可在升级后记录真实结束。
+  切换版本前先停止旧写入进程；旧版代码仍可打开 v1 数据库，但不会写回执。
+  不迁移其他应用的 `work.db` 或未知 schema 版本。
 - `LeasePolicy(seconds=60, heartbeat_seconds=20)`；心跳只延长，不缩短。
 - `RetryPolicy(max_attempts=3, base_seconds=1, multiplier=2, jitter=0)`。
 - `ConcurrencyPolicy(max_concurrency=2, claim_batch=1, poll_interval_seconds=1)`。
