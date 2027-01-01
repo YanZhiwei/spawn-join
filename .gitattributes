@@ -4,6 +4,12 @@
 .specify/** text=auto eol=lf
 .github/pull_request_template.md text eol=lf
 
+# Keep project-local third-party Skill bytes verbatim.
+.agents/skills/** -text
+
+# Project-owned stage hook extension follows managed LF.
+tools/speckit/** text=auto eol=lf
+
 # The vendored license uses CRLF. Preserve its bytes and accept its line endings.
 .specify/extensions/delivery/templates/skill-resources/playwright-cli/LICENSE whitespace=cr-at-eol
 

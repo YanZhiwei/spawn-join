@@ -11,7 +11,21 @@ never manually maintained sources.
   inbound links, and generated projections.
 - `speckit.docs-sync.package-readme`: create or refresh a package README from the
   package's real manifest, exports, CLI, configuration, dependencies, and test
-   commands, and align adopted Chinese/English entries.
+  commands, and align adopted Chinese/English entries.
+
+## Delivery integration
+
+Docs Sync is opt-in and registers no automatic hook. When a project explicitly
+adopts it, Delivery's shared `review-ready` closeout applies the
+[stage handoff contract](../delivery/templates/delivery-checkpoints.md): it
+runs scope-specific `speckit.docs-sync.run` and
+`speckit.docs-sync.package-readme` only when already authorized, with no
+separate installation, then validates affected checks on the final candidate
+before offering the configured `ready-for-review` Skill. Report their actual
+results and honor configured blockers. A missing required adopted Docs Sync
+input blocks readiness (`DOCS_SYNC_CHECKPOINT: blocked`). When Docs Sync is
+uninstalled or unadopted, the checkpoint stays `not-applicable`, dispatch
+remains inactive, and missing documentation sync is not a blocker.
 
 ## Package README contract
 
@@ -98,15 +112,14 @@ README.
 
 The canonical new-project layout is `docs/README.md` for the documentation rules
 and index; `docs/architecture/repository-map.md` for verified structure and
-boundaries; `docs/development/quality-gates.md` and
-`docs/development/<language>-conventions.md` for quality and language rules;
-`docs/decisions/README.md` plus `NNNN-<slug>.md` for ADRs; and optional
-`docs/operations/` only for real operational content. Packaged language
-baselines cover Python (`python-conventions.md`), TypeScript/JavaScript
-(`typescript-conventions.md`), C#/.NET (`csharp-conventions.md`), Go
-(`go-conventions.md`), Java (`java-conventions.md`), and Rust
-(`rust-conventions.md`). `speckit.delivery.init` includes only languages detected
-from verified project facts or explicitly confirmed by the user.
+boundaries; and `docs/development/quality-gates.md` for the concise path, Quality
+Profile, native configuration and check-command index. Mechanical language rules
+and thresholds live in native tool configuration and are matched by path through
+`quality-config.yml`; separate language-convention templates are not shipped by
+default. Project-specific language or module semantics belong in existing module
+or architecture docs, or a concise project-owned page when no owner exists.
+`docs/decisions/README.md` plus `NNNN-<slug>.md` own ADRs, and
+`docs/operations/` is optional for real operational content.
 
 For maintained products, the [architecture boundaries](../delivery/templates/project-docs/architecture/boundaries.md)
 template indexes binding rules, their ADR sources and verification. The

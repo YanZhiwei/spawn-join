@@ -4,7 +4,7 @@
 不要把模板中的目录、命令或规则当成项目已存在的事实。
 -->
 
-<!-- sd-governance: agents@7 -->
+<!-- sd-governance: agents@9 -->
 # [PROJECT_NAME] 项目协作与工程规则
 
 本文件是 Agent 在 [PROJECT_NAME] 仓库的工作入口。`.specify/memory/constitution.md`
@@ -22,8 +22,8 @@ Tasks 和 Analyze 遵守宪法和适用的项目规则。
 2. `[PROJECT_ARCHITECTURE_DOCS]`：当前实现地图、边界与设计取舍。
 3. `[PROJECT_QUALITY_DOC]`：实际质量入口、前提、CI 覆盖与已知限制。
 4. `[PROJECT_TESTING_POLICY]` 与 `[PROJECT_HARNESS_DOC]`：测试策略、宿主入口和能力限制。
-5. `[LANGUAGE_STYLE_DOCS]`：按本项目实际模块或路径关联适用语言规范。跨语言改动分别
-   查阅受影响路径的约定，按项目优先级核对更深层的指令。
+5. `[LANGUAGE_STYLE_DOCS]`：按本项目实际模块或路径关联适用语言／模块约定、Quality
+   Profile 与原生配置。跨模块改动分别查阅受影响路径的规则，按项目优先级核对更深层指令。
 6. `docs/README.md` 与 `docs/decisions/README.md`：文档与 ADR 规则。
 7. [PROJECT_CODE_GOVERNANCE_REFERENCE_OR_REASON]：跨语言代码设计、重构与维护规则。
 
@@ -50,7 +50,7 @@ Constitution 和适用的安全规则，不在本文件另建一套定义。
 | --- | --- |
 | 文档、机械或行为保持的窄改动 | 明确影响路径和可观察结果，直接修改并验证。 |
 | 需要诊断的缺陷 | 按需运行官方 `speckit.bug.assess`、`speckit.bug.fix` 和 `speckit.bug.test`。 |
-| 新增行为或需要设计的变更 | 按需使用原生 `speckit.specify`、`speckit.plan`、`speckit.tasks` 和 `speckit.implement`。材料有歧义时使用 `speckit.clarify`。 |
+| 新增行为或需要设计的变更 | 按阶段使用原生 `speckit.specify`、`speckit.plan`、`speckit.tasks`，完成澄清与实现入口交接后选择 `speckit.implement` 或 `speckit.ralph.run`。 |
 
 首次建立项目治理使用 `speckit.delivery.init`，已有治理校准使用 `speckit.delivery.sync`。
 项目工作由已安装的原生入口和项目自己的 PR/MR 流程承接。入口用法见
@@ -59,11 +59,21 @@ Constitution 和适用的安全规则，不在本文件另建一套定义。
 <!-- sd-section: planning-and-evidence -->
 ### 0.2 规划、执行与证据
 
-- 从实际的 Spec Kit Feature 目录或官方 Bug 评估继续。反馈影响范围或设计时，修改对应
-  的原生文档，更新受影响的工作。涉及长期架构决策时，沿用适用 ADR，或按项目规则提出新决定。
-- 原生 `tasks.md` 是规划后唯一的任务队列。复杂工作可以将实现交给 `speckit.ralph.run`，
-  由它在当前工作分支按依赖执行、验证并在已有授权下提交。普通任务使用
-  `speckit.implement`。同一任务只交给一个实现命令。
+- 分析阶段保持只读。从分析转入实施或需求范围变化时，重新按 0.1 节判断入口。当前
+  `.specify/feature.json` 只用于定位。续做前核对本次请求与现有 Feature 的 Story、验收
+  条件或明确授权的修订范围。已完成 Feature 之外新增的独立验收能力，从原生
+  `speckit.specify` 建立新工件。发现范围不一致时先解决绑定，再写入工件。
+- 从已核实的 Feature 目录或官方 Bug 评估继续，按序完成原生阶段及已启用的必需 hook。
+  阶段结果只有在对同一 Feature 和相关输入仍适用时才能复用。按最早未核实的阶段恢复。
+  计划或任务变动时更新受影响的原生工件。长期架构决策按项目 ADR 规则处理。
+- 原生 `tasks.md` 是规划后唯一的任务队列。尊重明确指定或已接手的实现入口，授权交接
+  前先核对 Git 与已验证的任务进度。普通任务用 `speckit.implement`。有独立验收检查点的
+  Story 可以交给 `speckit.ralph.run`，前提是实际宿主入口、Feature 工作分支与本地提交
+  授权齐备。缺少前提时说明缺口，按已有授权决定是否使用 Implement。
+- 阶段完成不等于授权下一阶段。按 `.specify/extensions/delivery/templates/delivery-checkpoints.md`
+  执行 Specify 后的 `CLARIFY_CHECK`、Tasks 后的 `IMPLEMENTATION_HANDOFF`，以及已采用
+  Docs Sync 时的实现后文档检查；明确未获确认前不进入下一实现阶段。
+- 在写入实现文件或测试前，确认所选入口的前置检查有实际通过结果。
 - 并行 Agent 工作仅在用户或适用规则明确要求时使用；先解决路径重叠和共享契约。
   项目实际支持的隔离和恢复方式见 `[PROJECT_HARNESS_DOC]`。
 - 工件策略、长期记录与例外按 Constitution 和项目配置执行；文档与 ADR 按各自
@@ -110,9 +120,9 @@ Constitution 和适用的安全规则，不在本文件另建一套定义。
 <!-- sd-section: code-and-types -->
 ### 4.1 代码与类型
 
-阅读 `[LANGUAGE_STYLE_DOCS]`，按 `[PROJECT_QUALITY_DOC]` 选择适用的项目检查和评审。
-类型、测试与替身原则由 Constitution 拥有。阈值与排除范围采用项目原生配置；采用
-Quality 时同时读取适用的 Profile。
+阅读 `[LANGUAGE_STYLE_DOCS]` 中的项目特定模块约定与原生配置，按
+`[PROJECT_QUALITY_DOC]` 选择适用的项目检查和评审。类型、测试与替身原则由 Constitution
+拥有。阈值与排除范围采用项目原生配置；采用 Quality 时同时读取适用的 Profile。
 
 <!-- sd-section: data-and-authorization -->
 ### 4.2 数据、授权与外部服务

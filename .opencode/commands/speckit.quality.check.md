@@ -22,9 +22,10 @@ The native quality judgment and actual executed result matter; a successful host
 exit alone does not establish pass. This command is optional outside the default
 delivery flows.
 
-The selected final Playwright observation is owned by `speckit.delivery.skill`
-after Review. Quality may execute configured browser checks and retain their
-transcript under the run scratch path, but it must not create, update, or reference `observations/result.md`.
+The selected final Playwright observation after Review uses
+`speckit.delivery.skill mode=delegate purpose=observe`. Quality records its own
+configured browser checks and keeps their transcripts in its existing scratch
+location. The observation delegate owns `observations/result.md`.
 
 Determine the repository HEAD, base/head diff, changed paths, and (when
 provided) the task identifier. Read
@@ -49,12 +50,14 @@ when available:
   --file <changed-path> --json
 ```
 
-Use its matched profiles, excluded paths, unprofiled paths, required checks and
-Hook candidates as the selection input. The helper reads the project
-configuration and never installs or enables a Hook. Its `check` operation may
-execute the same project-owned commands for a mechanical probe, but native
-runner summaries, test counts, execution identities and receipts remain part
-of this Quality command's closure contract. If the helper reports a profile
+Use its matched profiles, excluded paths, unprofiled paths and required checks
+as the selection input. Treat reported Hook candidates as discovery leads. Follow
+project-owned definitions to the actual command and apply the reuse rules above
+before accepting any Hook result. The helper reads the project configuration and
+leaves Hook installation, enablement and execution to the project. Its `check`
+operation may run the same project-owned commands for a mechanical probe, but
+native runner summaries, test counts, execution identities and receipts remain
+part of this Quality command's closure contract. If the helper reports a profile
 gap or invalid command, block the Quality result; do not infer a language
 default or silently fall back to a different tool.
 
