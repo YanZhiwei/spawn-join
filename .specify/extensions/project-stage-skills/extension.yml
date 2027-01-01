@@ -1,0 +1,23 @@
+schema_version: "1.0"
+
+extension:
+  id: project-stage-skills
+  name: Project Stage Skills
+  version: "0.1.0"
+  description: "Project-owned lifecycle bindings for installed commands and Skills."
+  author: Project maintainers
+
+requires:
+  speckit_version: ">=1.2.3"
+
+provides:
+  commands:
+    - name: speckit.project-stage-skills.architecture-design
+      file: commands/architecture-design.md
+      description: "Offer a Skill for a design decision in the active Spec."
+
+hooks:
+  before_plan:
+    command: speckit.project-stage-skills.architecture-design
+    optional: false
+    description: "Check whether the current Spec needs architecture design guidance."

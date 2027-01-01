@@ -1,49 +1,103 @@
-<!-- sd-governance: agents@7 -->
+<!-- sd-governance: agents@9 -->
 # SpawnJoin 项目协作与工程规则
+
+本文件是 Agent 在 SpawnJoin 仓库的工作入口。`.specify/memory/constitution.md`
+定义所有贡献者和交付路线共同遵守的工程原则；`docs/README.md` 拥有文档布局、入口和
+维护规则；`docs/decisions/README.md` 拥有长期架构决策（ADR）规则。
+Agent 按本文件确认范围、查找约束、选择验证并交付结果；Spec Kit 的 Spec、Plan、
+Tasks 和 Analyze 遵守宪法和适用的项目规则。
 
 <!-- sd-section: governance-layers -->
 ## 0. 当前阶段与治理分层
 
-先读 [Constitution](.specify/memory/constitution.md)，再从 [文档索引](docs/README.md) 打开与改动相关的规则。产品用法见根 README 与包 README。OpenCode 入口及恢复说明见 [Harness](docs/development/harness.md)。
+按以下顺序读取适用规则；路径以项目实际文件为准：
 
-按系统或平台规则、用户当前明确要求、Constitution、更深层项目规则、本文件和现有约定的顺序处理冲突。记录冲突和影响，宪法例外按其治理条款审批。提交、推送、发布、远端写入及不可逆操作在明确授权范围内执行。
+1. `.specify/memory/constitution.md`：跨功能工程原则、MUST 约束与例外治理。
+2. [仓库地图](docs/architecture/repository-map.md) 与 [架构边界](docs/architecture/boundaries.md)：当前实现地图、模块边界与设计取舍。
+3. [质量门](docs/development/quality-gates.md)：实际质量入口、前提、CI 覆盖与已知限制。
+4. [测试策略](docs/development/testing-policy.md) 与 [Harness](docs/development/harness.md)：测试策略、宿主入口和能力限制。
+5. [Python 约定](docs/development/python-conventions.md) 与各包 `pyproject.toml`、`uv.lock` 等原生配置：项目特有的语言／模块语义与原生工具配置。当前未采纳 Quality Profile；跨模块改动分别查阅受影响路径的规则，按项目优先级核对更深层指令。
+6. [文档规则](docs/README.md) 与 [ADR 索引](docs/decisions/README.md)：文档与 ADR 规则。
+7. [代码维护规则](docs/development/code-governance.md)：跨语言代码设计、重构与维护规则。
+
+本文件不重复定义上述规则，不保存项目数量、依赖清单或机械阈值。实现事实从对应
+manifest、源码和地图核对；任务状态从实际任务与验证记录核对。
+Spec Kit 与 Delivery 的安装、入口及能力限制见 [Harness](docs/development/harness.md)。
+
+**先确认范围和授权。** 规则冲突时，按系统或平台规则、用户当前明确要求、Constitution、适用的更深层项目规则、本文件、README 和代码既有约定处理。记录冲突和影响，选择可验证的最小改动。宪法 MUST 的例外按 `.specify/memory/constitution.md` 的 Governance 条款取得明确批准并记录。
+
+涉及模型 Provider、身份服务、对象存储、私有 Registry 或其他外部服务时，先确认所需权限、出站数据、配额或成本和失败后的状态。
+外部写入、提交、推送、创建或合并 PR、发布、删除和不可逆迁移必须在用户明确授权范围内执行；已有授权不重复请求。
+安装工具、生成交接材料、CI 通过或文档模板存在不会扩大授权。数据与凭据约束遵守 Constitution 和适用的安全规则，不在本文件另建一套定义。
 
 <!-- sd-section: delivery-lanes -->
 ### 0.1 选择交付路线
 
 | 变更 | 执行入口 |
 | --- | --- |
-| 窄范围文档或行为保持改动 | 确认影响路径，直接修改并运行适用检查。 |
-| 需要诊断的缺陷 | 用 `/sd` 进入 `speckit.bug.assess` → `speckit.bug.fix` → `speckit.bug.test`。 |
-| 新增行为或需要设计的变更 | 用 `/sd` 进入 `speckit.specify` → `speckit.plan` → `speckit.tasks` → `speckit.implement`，有实质歧义时用 `speckit.clarify`。 |
-| 治理或宿主漂移 | 用 `/sd sync` 核对已有治理；首次初始化用 `/sd init`。 |
+| 文档、机械或行为保持的窄改动 | 明确影响路径和可观察结果，直接修改并验证。 |
+| 需要诊断的缺陷 | 通过 `/sd` 或原生入口运行官方 `speckit.bug.assess`、`speckit.bug.fix` 和 `speckit.bug.test`。 |
+| 新增行为或需要设计的变更 | 通过 `/sd` 或原生入口按阶段使用 `speckit.specify`、`speckit.plan`、`speckit.tasks`，完成澄清与实现入口交接后选择 `speckit.implement` 或 `speckit.ralph.run`。 |
+
+首次建立项目治理使用 `speckit.delivery.init`，已有治理校准使用 `speckit.delivery.sync`。
+宿主入口 `/sd`（含 `start`、`continue`、`sync`）和原生入口用法见 [Harness](docs/development/harness.md)。项目工作由已安装的原生入口和项目自己的 PR/MR 流程承接。
 
 <!-- sd-section: planning-and-evidence -->
 ### 0.2 规划、执行与证据
 
-- 改变行为、公共契约或持久化时，**在 `spec.md` 中明确要求验证任务**，列出成功路径、相关失败与兼容场景。`plan.md` 指出验证入口和适用 ADR，`tasks.md` 为关键验收项列出对应的测试执行或回归任务。已有测试能覆盖时引用现有用例。缺陷修复把同样的回归义务写入官方 Assessment，并在 Bug Test 中验证。
-- `speckit.tasks` 生成后核对 `after_tasks` 的建议及关键验收项的覆盖，补齐遗漏再实施。反馈影响范围或设计时回到对应原生工件。
-- `tasks.md` 是唯一任务队列。同一任务选择 `speckit.implement` 或 `speckit.ralph.run`；Ralph 用于需要按 Story 检查点的工作，提交及并行 Agent 操作遵守已有授权。恢复及工件位置见 [Harness](docs/development/harness.md#3-工作区与权限)。
+- 改变行为、公共契约或持久化时，在 `spec.md` 中明确要求验证任务，列出成功路径、相关失败与兼容场景；`plan.md` 指出验证入口和适用 ADR，`tasks.md` 为关键验收项列出对应的测试执行或回归任务。已有测试能覆盖时引用现有用例；缺陷修复把同样的回归义务写入官方 Assessment，并在 Bug Test 中验证。
+- 分析阶段保持只读。从分析转入实施或需求范围变化时，重新按 0.1 节判断入口。当前
+  `.specify/feature.json` 只用于定位。续做前核对本次请求与现有 Feature 的 Story、验收
+  条件或明确授权的修订范围。已完成 Feature 之外新增的独立验收能力，从原生
+  `speckit.specify` 建立新工件。发现范围不一致时先解决绑定，再写入工件。
+- 从已核实的 Feature 目录或官方 Bug 评估继续，按序完成原生阶段及已启用的必需 hook。
+  阶段结果只有在对同一 Feature 和相关输入仍适用时才能复用。按最早未核实的阶段恢复。
+  计划或任务变动时更新受影响的原生工件。长期架构决策按项目 ADR 规则处理。
+- 原生 `tasks.md` 是规划后唯一的任务队列。尊重明确指定或已接手的实现入口，授权交接
+  前先核对 Git 与已验证的任务进度。普通任务用 `speckit.implement`。有独立验收检查点的
+  Story 可以交给 `speckit.ralph.run`，前提是实际宿主入口、Feature 工作分支与本地提交
+  授权齐备。缺少前提时说明缺口，按已有授权决定是否使用 Implement。`speckit.tasks`
+  生成后核对 `after_tasks` 的覆盖与交接建议，补齐遗漏再实施；反馈影响范围或设计时回到对应原生工件。
+- 阶段完成不等于授权下一阶段。按 `.specify/extensions/delivery/templates/delivery-checkpoints.md`
+  执行 Specify 后的 `CLARIFY_CHECK`、Tasks 后的 `IMPLEMENTATION_HANDOFF`，以及已采用
+  Docs Sync 时的实现后文档检查；明确未获确认前不进入下一实现阶段。
+- 在写入实现文件或测试前，确认所选入口的前置检查有实际通过结果。
+- 并行 Agent 工作仅在用户或适用规则明确要求时使用；先解决路径重叠和共享契约。
+  项目实际支持的隔离和恢复方式见 [Harness](docs/development/harness.md#3-工作区与权限)。
+- 工件策略、长期记录与例外按 Constitution 和项目配置执行；文档与 ADR 按各自
+  索引维护。实际验收、CI 与合并结果引用同一 PR/MR 和项目现有记录，不创建第二份
+  权威记录。
+- 按质量文档记录真实执行和未覆盖范围；范围、HEAD 或相关输入变化后刷新受影响证据。
 
 <!-- sd-section: architecture-ownership -->
 ## 1. 确认项目与架构归属
 
-从 [仓库地图](docs/architecture/repository-map.md) 找到受影响包和调用者，再核对 manifest、公开入口、[架构边界](docs/architecture/boundaries.md) 和 [适用 ADR](docs/decisions/README.md)。
+先阅读 `README.md` 和适用的入口 README，再从 [仓库地图](docs/architecture/repository-map.md)、[架构边界](docs/architecture/boundaries.md) 和 [适用 ADR](docs/decisions/README.md) 找到受影响模块的拥有者。实现前核对实际 manifest、公开导出、调用入口和依赖方向。
+产品范围、数据与外部依赖由架构文档和 ADR 拥有；本文件只提供检索入口。
+当前生效的模块与依赖约束见 [架构边界](docs/architecture/boundaries.md)。
 
 <!-- sd-section: baseline -->
 ## 2. 修改前锁定基准
 
-核对 `git status --short --branch`、`git rev-parse HEAD`、现有改动、实际契约及验收入口。修改行为前确认可观察基线，基线跑不通时记下限制和可用证据。
+1. 记录 `git status --short --branch` 和 `git rev-parse HEAD`，识别并保留已有改动。
+2. 找到受影响规则的权威来源，核对实际代码、配置、适用 ADR 和项目验证入口。
+   规则基线缺失时，先按 0.1 节建立适用规则。列出受影响的边界、修改路径及验证方式。
+3. 行为或契约变化前固定返回值、异常、授权、状态迁移、序列化、事件顺序或 UI 可观察
+   结果。基线跑不通时记录具体阻塞和替代证据。
+4. 文档以实际文件、链接和声明的一致性为准；不要创建空目录、假命令或占位质量配置来
+   表现初始化完成。
 
 <!-- sd-section: source-discovery -->
 ### 源码检索
 
-仓库根存在 `.codegraph/` 时，理解或定位源码先用 CodeGraph，再按需检索。未建立索引的工作区可直接检索源码。
+仓库根存在 `.codegraph/` 时，理解或定位源码先使用项目约定的 CodeGraph 入口，再按需
+文本检索或读取源码。没有该目录时直接检索源码，不自行初始化索引。索引只提供源码和
+关系证据，不能替代测试、类型检查、构建或安全验证。
 
 <!-- sd-section: design-and-implementation -->
 ## 3. 设计与实施
 
-在已确认的职责、契约及影响范围内实施。跨包边界或长期取舍按 [代码维护规则](docs/development/code-governance.md) 和 [ADR 流程](docs/decisions/README.md) 处理。
+按 Constitution 的工程原则、适用架构约束、[Python 约定](docs/development/python-conventions.md) 与原生配置实施。跨包边界或长期取舍按 [代码维护规则](docs/development/code-governance.md) 和 [ADR 流程](docs/decisions/README.md) 处理。修改前明确职责、契约、影响路径和验证边界；细则留在其权威文档，不在本文件重述 DRY、类型、资源生命周期或并发规则。
 
 <!-- sd-section: review -->
 ## 4. 代码、数据与文档审查
@@ -51,19 +105,25 @@
 <!-- sd-section: code-and-types -->
 ### 4.1 代码与类型
 
-按 [Python 约定](docs/development/python-conventions.md) 评审调用契约和资源生命周期。选择 [质量门](docs/development/quality-gates.md) 中的适用检查。
+阅读 [Python 约定](docs/development/python-conventions.md) 中的项目特定模块约定与原生配置（各包 `pyproject.toml`、`uv.lock`；Quality Profile 当前未采纳），按 [质量门](docs/development/quality-gates.md) 选择适用的项目检查和评审。按调用契约和资源生命周期评审，类型、测试与替身原则由 Constitution 拥有。阈值与排除范围采用项目原生配置；采用 Quality 时同时读取适用的 Profile。
 
 <!-- sd-section: data-and-authorization -->
 ### 4.2 数据、授权与外部服务
 
-按 [架构边界](docs/architecture/boundaries.md#2-数据外部系统与故障边界) 核对凭据、审批、外部副作用和失败恢复。涉及网络服务时先确认授权、出站数据、成本及失败状态。
+从 Constitution、[架构边界](docs/architecture/boundaries.md#2-数据外部系统与故障边界) 与 ADR 找到数据、安全、授权及外部服务约束。审查时说明影响边界与未覆盖环境；涉及网络服务时先确认授权、出站数据、成本及失败状态，发现缺失或冲突时返回拥有者处理，不在入口文件新增另一套安全规则。
 
 <!-- sd-section: docs-and-decisions -->
 ### 4.3 文档与长期决策
 
-更新实际拥有该事实的文档及受影响的引用。工件交接和双语维护按 [文档规则](docs/README.md) 执行。
+文档布局、入口、语言配对与维护规则见 [文档规则](docs/README.md)；ADR 编号、状态、批准、索引与替代规则见 [ADR 索引](docs/decisions/README.md)。修改拥有该事实的来源并同步受影响引用。工件交接和双语维护按 [文档规则](docs/README.md) 执行；普通文档维护遵循项目规则，采用 Docs Sync 时使用已启用的能力。治理或 Harness 漂移使用项目 Sync 校准。
 
 <!-- sd-section: verification-and-delivery -->
 ## 5. 验证与交付
 
-执行 [质量门](docs/development/quality-gates.md) 与 [验证地图](docs/development/verification-map.md) 中匹配变更的检查。在同一 PR 记录命令、范围、结果、未覆盖项及必要的迁移或回滚说明，分别说明本地和远端证据。交付前核对 `git diff --check` 和工作区状态。
+执行 [质量门](docs/development/quality-gates.md) 与 [验证地图](docs/development/verification-map.md) 中匹配变更的实际入口，在其要求的工作目录执行。
+为受影响的行为核对可重跑的验证；涉及部署或拓扑时，核对结构化定义和适用检查。
+核对共享宿主入口和治理引用，长期取舍记录在 ADR，验证结果留在项目交付记录。
+机械检查、标准审查、本机结果与远端 CI 分别记录，未执行和 blocked 如实报告。
+
+在同一 PR 记录命令、范围、结果、未覆盖项及必要的迁移或回滚说明，分别说明本地和远端证据。
+交付时说明变更路径、结果、设计取舍、兼容或迁移影响、检查命令与工作目录、退出码、未覆盖内容和剩余阻塞。最后运行 `git diff --check` 和 `git status --short --branch` 核对实际范围。提交、推送、PR 与发布按已有明确授权执行。

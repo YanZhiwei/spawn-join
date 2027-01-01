@@ -15,15 +15,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:23:56.587023+00:00"
+      "installed_at": "2027-01-01T13:57:49.260176+00:00"
     },
     "delivery": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:803fe4654c7a0efc429b9345716f54d2691ed7d546d60e2383961bac81024b6a",
+      "manifest_hash": "sha256:796e868ea843af5e58b0c845b3fe06a55e0674ecfed22d5cb3fefb579b383e44",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -31,24 +31,27 @@
           "speckit.delivery.route",
           "sd",
           "speckit.delivery.audit",
-          "speckit.delivery.method",
           "speckit.delivery.skill",
           "speckit.delivery.init",
           "speckit.delivery.sync",
           "speckit.delivery.pr-status",
-          "speckit.delivery.tasks-check"
+          "speckit.delivery.pr-preflight",
+          "speckit.delivery.clarify-check",
+          "speckit.delivery.tasks-check",
+          "speckit.delivery.implement-check",
+          "speckit.delivery.review-ready"
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:23:58.731456+00:00"
+      "installed_at": "2027-01-01T13:57:50.657282+00:00"
     },
     "decision": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:f51c00c773743a1e098e48317053f6dcbdb084532258bf5072e038b3ff2b46a4",
+      "manifest_hash": "sha256:6aff15ea6414698e2b4f087e93c08586c484bd957095a9d335e7b2e9ad21f53e",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -61,15 +64,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:23:59.994597+00:00"
+      "installed_at": "2027-01-01T13:57:51.616378+00:00"
     },
     "ralph": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:5f6b49598b5be0c1e1de78578953b96f15f77d117aa58e0832b3a1b9714c9b1a",
+      "manifest_hash": "sha256:848073e1ffae7502f440d7aabf3062be4278d77fea4e84213df6e9d6ea54a92e",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -78,15 +81,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:01.224444+00:00"
+      "installed_at": "2027-01-01T13:57:52.575126+00:00"
     },
     "review": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:7f8330b6b478fe6068d00c52f72ad2d075cbf987c5a1b655ad101c83b7cca0bd",
+      "manifest_hash": "sha256:1ec3c833b5d5d38fe66687b24b113dad6247438dae4d334800a5937e48bcc44c",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -96,15 +99,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:02.736629+00:00"
+      "installed_at": "2027-01-01T13:57:53.437415+00:00"
     },
     "simplify": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:63c7a39d6e88a3375ca25d5399a49b0401311d681efe19d695d684b80193729b",
+      "manifest_hash": "sha256:16f43a6eb6aaae6206fd1e26d05bdbaf44801b21a7c6ad20fb5062c91523627f",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -114,15 +117,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:03.889437+00:00"
+      "installed_at": "2027-01-01T13:57:54.284224+00:00"
     },
     "quality": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:169aca068ebb7da5bc11f57797d96640ffc02d8527315689a83d22cb8dde04f2",
+      "manifest_hash": "sha256:103a8bdfbfc9bb064827fff2b81a38258b21677459b122a9cf4f9654729dac69",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -132,15 +135,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:05.310366+00:00"
+      "installed_at": "2027-01-01T13:57:55.143796+00:00"
     },
     "docs-sync": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:5e3990bc915b92436b6561bce1420b7eca98c09a71500f40f17dea6d761ff9ff",
+      "manifest_hash": "sha256:7efda9f2d77ba0bb8482e7cbc8bf9448568065078c31b4c73971ee2e1867758a",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -150,15 +153,15 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:06.490266+00:00"
+      "installed_at": "2027-01-01T13:57:55.978362+00:00"
     },
     "diagram": {
-      "version": "0.13.4",
+      "version": "0.14.1",
       "source": {
         "kind": "catalog",
         "catalog": "speckit-delivery"
       },
-      "manifest_hash": "sha256:bcf92a58e26fc79c16e40aa01d81bd90e0d3004a9b7ed66fa0f5e75e0cd6461b",
+      "manifest_hash": "sha256:b64d2d0b17a2d9d93f70b22c1ee98800cc67590efb5e8792a49e838fcdda7092",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -167,7 +170,21 @@
         ]
       },
       "registered_skills": [],
-      "installed_at": "2026-12-28T13:24:07.664428+00:00"
+      "installed_at": "2027-01-01T13:57:56.914121+00:00"
+    },
+    "project-stage-skills": {
+      "version": "0.1.0",
+      "source": "local",
+      "manifest_hash": "sha256:7c4eb159a2f52c160514bc3ce0f4d96c34b266811e45ee24cf3b4689d0c9716e",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {
+        "opencode": [
+          "speckit.project-stage-skills.architecture-design"
+        ]
+      },
+      "registered_skills": [],
+      "installed_at": "2027-01-01T13:58:09.257701+00:00"
     }
   }
 }

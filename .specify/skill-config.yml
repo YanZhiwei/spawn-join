@@ -1,0 +1,13 @@
+schema_version: "1.0"
+profiles:
+  # Architecture design on existing codebases: explain first, then critique.
+  - id: potato-how-architecture
+    mode: handoff
+    node: architecture-design
+    entrypoint: .agents/skills/how/SKILL.md
+
+  # Completed, verified candidates: Alibaba Open Code Review (native mode).
+  - id: alibaba-open-code-review
+    mode: handoff
+    node: ready-for-review
+    entrypoint: .agents/skills/open-code-review/SKILL.md

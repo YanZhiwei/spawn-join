@@ -46,9 +46,14 @@ include it in the proposal for the actual project root.
   facts to select the applicable architecture and development baselines,
   including `development/testing-policy.md`, `development/harness.md`,
   `development/quality-gates.md`, and the conditional
-  `development/verification-map.md`. Add language conventions only for actual
-  or confirmed languages. Keep template IDs and sections in the published
-  draft, resolve placeholders from project evidence, and surface missing facts
+  `development/verification-map.md`. Do not scaffold a separate
+  `<language>-conventions.md` document by default. Keep mechanical rules and
+  thresholds in native tool configuration and route them by path through the
+  Quality Profile; keep only project-specific language or module semantics in an
+  existing module or architecture owner, or a concise project-owned page if no
+  owner exists. Link mechanical rules to the native configuration and check entry
+  points. For packaged baselines, keep template IDs and sections in the published
+  draft. Resolve placeholders from project evidence and surface missing facts
   without inventing commands or scaffolding empty pages. Use the declared
   artifact language. Link the owners from the project entry or documentation
   index. If a project README is needed, include its actual purpose, usage and
@@ -92,9 +97,11 @@ include it in the proposal for the actual project root.
   the shared obligation rules.
 - **Other explicit choices.** Preserve an existing GitHub PR template. Offer
   the packaged fallback only when none exists, and copy it only with explicit
-  approval and `install_pull_request_template: true`. Preserve configured
-  method adapters. Set up a new external method only when the project selects
-  it and its local resources, fixed revision and digests can be verified.
+  approval and `install_pull_request_template: true`. Preserve existing Skill
+  profiles. Set up a profile in `.specify/skill-config.yml` only when the
+  project explicitly adopts it. Use the installed
+  `.specify/extensions/delivery/templates/skill-profiles.md` contract to validate
+  the selected mode and its resources.
 
 ## 3. Review, apply, and verify
 

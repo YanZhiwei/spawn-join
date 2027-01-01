@@ -75,12 +75,12 @@ Use existing verified paths; the following default layout is not a rename order:
 | Architecture boundaries or equivalent | Active module, dependency, contract and data constraints | Cite accepted ADRs and native verification; link from applicable Feature Plan rows |
 | Code governance or equivalent | Cross-language design, maintenance, refactoring and review rules | Link to it from Agent instructions and adopted Quality `policy_sources` |
 | Technical debt policy or equivalent | Adopted historical issue comparison, exceptions and exit criteria | Link the native baseline and issue tracker; keep issue state in its existing owner |
-| `docs/development/quality-gates.md` | Command index, prerequisites, check coverage, CI/hook mapping and limitations | Reference executable definitions rather than duplicate thresholds |
+| `docs/development/quality-gates.md` | Concise path/Profile index, native configuration references, check commands, prerequisites and CI/hook limitations | Reference `quality-config.yml` and executable definitions rather than duplicate rules or thresholds |
 | `docs/development/testing-policy.md` or an existing equivalent | Test layers, discovery/selection, fixture isolation and regression acceptance | Link Constitution principles and native runner configuration |
 | `docs/development/harness.md` or an existing equivalent | Actual host entry/discovery, shared files, restoration and verification capabilities | Link authorization and native runtime contracts; no second state machine |
 | `docs/development/verification-map.md` or an existing equivalent | User-facing verification scenarios, entry-point coverage, observations and cleanup recipes | Link Harness and Testing Policy; no second queue or run ledger |
 | Native tool configuration and CI | Executable checks and thresholds | Docs describe scope and limitations; adopted Quality Profiles invoke the same verified commands |
-| Language convention docs | Project-specific language/framework semantics | Reference principles and native mechanical settings |
+| Existing language or module convention docs | Project-specific language/framework semantics when needed | Reference principles and native mechanical settings; not a default template |
 | ADR index and records | Decision lifecycle and durable tradeoffs | Preserve existing approvals/status; do not rewrite Accepted history |
 | Installed host entries | Host-specific invocation and instruction reachability | Share policy through verified references, not copied rulebooks |
 
@@ -92,6 +92,13 @@ Do not delete project-specific constraints merely to shorten a file. Moving or
 clarifying a Constitution clause follows the installed Core Constitution
 contract, including its Sync Impact Report and justified version change;
 unchanged content does not need a new version.
+
+Keep mechanical rules in native tool configuration and route them by path through
+`quality-config.yml`; `quality-gates.md` is only the concise command and limitation
+index. Do not scaffold `<language>-conventions.md` templates by default. Existing
+language or module documents may remain when they own project-specific semantics;
+if one only repeats native rules, propose removing the duplicates and linking the
+Profile and native configuration. Never delete existing project documents automatically.
 
 For every stale fact, duplicate rule, missing link, instruction conflict, or gate
 mismatch, record source evidence, affected consumers, one proposed owner, and the
@@ -135,8 +142,8 @@ leave its owner unchanged.
   conflict between a default clause and existing policy in the review.
   A generic assertion such as "Verified from ... repository evidence: SLOT"
   is still an unfilled fact. Supply the actual repository fact, path, command
-  or an explicit absence and reason. Select one real obligation and execution
-  state for each gate-coverage row rather than retaining the template's options.
+  or an explicit absence and reason. Supply actual paths, Profiles, native
+  configuration and commands rather than retaining template placeholders.
   Replace template-only examples and authoring instructions. Keep a required
   section even when a capability is absent; record the reason and any next
   decision. Untagged sections may hold additional project details or repeatable
@@ -239,6 +246,19 @@ Do not hand-edit installer-owned commands or pinned third-party Skill bytes;
 stale installations require the normal controlled update with configuration
 preservation.
 
+For the Harness scope, run the installed
+`.specify/extensions/delivery/scripts/hook_check.py --json` with a verified
+Python 3.11+ environment that already has PyYAML, or use
+`uv run --offline --no-project --script .specify/extensions/delivery/scripts/hook_check.py --json`.
+Use the report for the installed hosts, rendered SD entries, required native
+Hook registrations, and the native prompts that declare dispatch. Carry exact
+hosts, events, configuration paths and reasons into `FINDINGS` and
+`VERIFICATION`. Preserve disabled settings and report required wiring gaps;
+consult the project and installer owners before any repair. An unavailable
+checker is `unverified`; do not install dependencies in check mode. A verified
+wiring report leaves actual Hook execution `unverified` until observed in the
+host. Project Git hooks and CI retain their own checks and evidence.
+
 When the project explicitly adopts Delivery's host hooks, read the installed
 `.specify/extensions/delivery/harness/README.md` for the active host. Include
 only the approved project-local hook entries in the existing setup or Sync
@@ -296,16 +316,26 @@ Cover these families proportionately:
   setup, readiness check, action, observable result, side-effect check,
   evidence path, and cleanup. A documented route or a healthy process is not
   execution evidence.
-- Language and code-family quality coverage: verify actual check commands,
-  scope, configuration and required/advisory status per applicable code family.
+- Language and code-family quality coverage: identify code families from actual
+  workspace membership, source paths and tool configuration. A mixed repository
+  may have different rules per module, even when modules share a language. Verify
+  the command, scope, configuration and obligation of each applicable check.
   When the project uses Quality Profiles, verify selection through its installed
-  helper using representative real paths. Do not infer a checker from a filename.
+  helper using representative real paths. The absence of a separate language
+  convention document does not affect eligibility for native checks or a
+  project-defined Profile.
 
 Use project-owned scripts, manifests or an existing task runner as executable
 sources. Local checks and CI should invoke the same verified commands or document
 an intentional environment difference. Keep fixing commands separate from checks.
-Discover and verify existing hook and CI configuration. Preserve required hooks
-and checks, and leave installation or enablement to explicitly approved setup.
+Resolve the effective `pre-commit` and `pre-push` paths with `git rev-parse
+--git-path hooks/<event>` from the Git root. Inspect the hook definitions and any
+project-owned commands they reference, including Husky dispatch scripts,
+pre-commit configuration and custom hook directories. Record declared hooks and
+locally wired hooks separately. Where a hook expects staged files or Git's hook
+arguments, verify through that Git event or use its verified standalone checker
+for the applicable scope. Preserve required hooks and checks, and leave
+installation or enablement to explicitly approved setup.
 Inspect CI triggers, path filters, supported matrix cells, skip conditions and
 the stable required aggregate status when present. A skipped/missing required
 check cannot become success just because another job is green; remote required
@@ -393,4 +423,6 @@ controlled upgrade or when governance, manifests, CI/native tools, host
 configuration, or implementation boundaries materially change. In normal
 delivery, use it only for evidenced relevant drift before the owning review;
 ordinary document updates use the project's documentation process, including
-Docs Sync where adopted. Sync stays a maintenance operation outside task execution.
+the post-implementation Docs Sync checkpoint in
+`.specify/extensions/delivery/templates/delivery-checkpoints.md` when adopted.
+Sync stays a maintenance operation outside task execution.
