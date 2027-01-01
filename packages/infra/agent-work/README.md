@@ -120,7 +120,38 @@ await runner.astop()   # 停止领取、释放在飞租约、关闭 notifier，�
 每条回执只保存工作 ID、尝试编号、顺序号、阶段、UTC 时间与结果码：`claimed`、`completed`、
 `failed`、`dead`、`retry_scheduled` 或 `deferred`。不保存 token、提示、工具参数、结果摘要或错误正文。
 租约回收、心跳及宿主控制面操作不产生回执；`prune` 删除工作项时一并清理其回执。
-回执为 SQLite 内部数据，不新增 `WorkStore` 方法或公共查询。
+
+#### 分页读取
+
+`SqliteWorkStore` 提供可选的 `AttemptReceiptReader`，不改变 `WorkStore` 的必选方法。
+普通 `WorkRunner` 宿主传入自己的 `store`，Personal Agent 的 Python 调用者可传入既有
+`GoalRuntime.store`。读取直接访问已提交的 SQLite 回执，不依赖唤醒通知。
+
+```python
+from spawn_join_agent_work import require_attempt_receipt_reader
+
+reader = require_attempt_receipt_reader(store)
+cursor = None
+while True:
+    page = await reader.read_attempt_receipts(work_id=item.id, limit=20, cursor=cursor)
+    for receipt in page.receipts:
+        print(receipt.attempt_no, receipt.phase, receipt.result_code)
+    cursor = page.next_cursor
+    if cursor is None:
+        break
+```
+
+- 必须指定一个 `work_id`；按 `(work_id, attempt_no, sequence)` 升序，续页严格排除锚点。
+  `limit` 默认 50，只接受 1–100 的整数；分页大小可以改变。输出仅包含上述回执元数据。
+- 将返回的 `AttemptReceiptCursor` 用于同一数据库和工作项，重开后仍可用。每页读取一致，
+  跨页不是冻结快照：锚点之后已提交的新增行可出现在后续页。`next_cursor=None` 只表示
+  当前读取已到末尾；稍后刷新要从第一页开始。游标不是授权凭据。
+- 读取不受支持时，`require_attempt_receipt_reader` 抛出 `AttemptReceiptUnsupportedError`
+  （如 `InMemoryWorkStore`）；也可用 `isinstance(store, AttemptReceiptReader)` 探测。
+  非法页长、无效或不匹配的游标（包括锚点被 `prune` 删除）抛出 `WorkConfigurationError`。
+  不带游标查询不存在的工作项抛出 `WorkNotFoundError`。
+- 既有工作项可能没有回执；空历史不代表没有执行，不补写或推断事件。读取不改写数据，
+  无需迁移；回退到仅支持写回执的版本不会丢失已有回执。
 
 ## 配置与默认值
 

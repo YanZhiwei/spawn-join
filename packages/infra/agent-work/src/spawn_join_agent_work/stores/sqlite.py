@@ -16,9 +16,23 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from ..errors import StoreError, WorkConfigurationError, WorkConflictError
+from ..errors import (
+    StoreError,
+    WorkConfigurationError,
+    WorkConflictError,
+    WorkNotFoundError,
+)
 from ..models import WorkItem, WorkLease, WorkSpec, WorkState
 from ..protocols import Clock
+from ..receipts import (
+    AttemptReceipt,
+    AttemptReceiptCursor,
+    AttemptReceiptPage,
+    AttemptReceiptPhase,
+    AttemptReceiptResultCode,
+    _require_receipt_integer,
+    _require_receipt_work_id,
+)
 from ._support import SystemClock, require_aware, require_positive_seconds
 
 SCHEMA_VERSION = 1
@@ -583,6 +597,84 @@ class SqliteWorkStore:
         except sqlite3.Error as exc:
             raise StoreError("failed to read work item") from exc
         return None if row is None else self._row_to_item(row)
+
+    async def read_attempt_receipts(
+        self,
+        *,
+        work_id: str,
+        limit: int = 50,
+        cursor: AttemptReceiptCursor | None = None,
+    ) -> AttemptReceiptPage:
+        """Read a page of persisted receipts without changing work or lease state."""
+        _require_receipt_work_id(work_id)
+        _require_receipt_integer("limit", limit, 100)
+        if cursor is not None:
+            if not isinstance(cursor, AttemptReceiptCursor):
+                raise WorkConfigurationError("cursor: must be an AttemptReceiptCursor")
+            if cursor.work_id != work_id:
+                raise WorkConfigurationError("cursor: does not match work_id")
+        return await asyncio.to_thread(
+            self._read_attempt_receipts, work_id, limit, cursor
+        )
+
+    def _read_attempt_receipts(
+        self, work_id: str, limit: int, cursor: AttemptReceiptCursor | None
+    ) -> AttemptReceiptPage:
+        attempt_no, sequence = (
+            (0, 0) if cursor is None else (cursor.attempt_no, cursor.sequence)
+        )
+        try:
+            with closing(self._connect()) as connection:
+                connection.execute("BEGIN")
+                if cursor is None:
+                    exists = connection.execute(
+                        "SELECT 1 FROM work_items WHERE id = ?", (work_id,)
+                    ).fetchone()
+                    if exists is None:
+                        raise WorkNotFoundError("work item does not exist")
+                else:
+                    anchor = connection.execute(
+                        """
+                        SELECT 1 FROM work_attempt_receipts
+                         WHERE work_id = ? AND attempt_no = ? AND sequence = ?
+                        """,
+                        (work_id, attempt_no, sequence),
+                    ).fetchone()
+                    if anchor is None:
+                        raise WorkConfigurationError(
+                            "cursor: receipt no longer exists or is invalid"
+                        )
+                rows = connection.execute(
+                    """
+                    SELECT work_id, attempt_no, sequence, phase, recorded_at, result_code
+                      FROM work_attempt_receipts
+                     WHERE work_id = ? AND (attempt_no, sequence) > (?, ?)
+                     ORDER BY attempt_no, sequence
+                     LIMIT ?
+                    """,
+                    (work_id, attempt_no, sequence, limit + 1),
+                ).fetchall()
+            receipts = tuple(
+                AttemptReceipt(
+                    work_id=row["work_id"],
+                    attempt_no=row["attempt_no"],
+                    sequence=row["sequence"],
+                    phase=AttemptReceiptPhase(row["phase"]),
+                    recorded_at=datetime.fromisoformat(row["recorded_at"]),
+                    result_code=AttemptReceiptResultCode(row["result_code"]),
+                )
+                for row in rows[:limit]
+            )
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            raise StoreError("failed to read SQLite attempt receipts") from exc
+
+        next_cursor = None
+        if len(rows) > limit:
+            last = receipts[-1]
+            next_cursor = AttemptReceiptCursor(
+                last.work_id, last.attempt_no, last.sequence
+            )
+        return AttemptReceiptPage(receipts, next_cursor)
 
     @staticmethod
     def _row_to_item(row: sqlite3.Row) -> WorkItem:

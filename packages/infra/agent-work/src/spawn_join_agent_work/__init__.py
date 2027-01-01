@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .errors import (
+    AttemptReceiptUnsupportedError,
     LeaseLostError,
     NotifierError,
     StoreError,
@@ -22,11 +23,32 @@ from .models import (
 )
 from .notify import ZmqNotifier
 from .policies import ConcurrencyPolicy, LeasePolicy, RetryPolicy
-from .protocols import Clock, Notifier, WorkExecutor, WorkStore
+from .protocols import (
+    AttemptReceiptReader,
+    Clock,
+    Notifier,
+    WorkExecutor,
+    WorkStore,
+    require_attempt_receipt_reader,
+)
+from .receipts import (
+    AttemptReceipt,
+    AttemptReceiptCursor,
+    AttemptReceiptPage,
+    AttemptReceiptPhase,
+    AttemptReceiptResultCode,
+)
 from .runner import WorkRunner
 from .stores import InMemoryWorkStore, SqliteWorkStore
 
 __all__ = [
+    "AttemptReceipt",
+    "AttemptReceiptCursor",
+    "AttemptReceiptPage",
+    "AttemptReceiptPhase",
+    "AttemptReceiptReader",
+    "AttemptReceiptResultCode",
+    "AttemptReceiptUnsupportedError",
     "Clock",
     "ConcurrencyPolicy",
     "InMemoryWorkStore",
@@ -52,4 +74,5 @@ __all__ = [
     "WorkState",
     "WorkStore",
     "ZmqNotifier",
+    "require_attempt_receipt_reader",
 ]

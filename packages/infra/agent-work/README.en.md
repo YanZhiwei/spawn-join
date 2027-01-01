@@ -127,7 +127,42 @@ attempt number, sequence, phase, UTC time, and a result code: `claimed`, `comple
 `dead`, `retry_scheduled`, or `deferred`. Receipts omit tokens, prompts, tool parameters,
 result summaries, and error text. Lease reclamation, heartbeat, and host control-plane operations
 do not create receipts. `prune` deletes receipts with their work items.
-Receipts are internal to SQLite; there is no new `WorkStore` method or public query.
+
+#### Paging through receipts
+
+`SqliteWorkStore` exposes the optional `AttemptReceiptReader`; required `WorkStore` methods
+are unchanged. A plain `WorkRunner` host can pass its own `store`, and a Personal Agent Python
+caller can pass the existing `GoalRuntime.store`. Reads use committed SQLite receipts directly
+and do not depend on wake-up notifications.
+
+```python
+from spawn_join_agent_work import require_attempt_receipt_reader
+
+reader = require_attempt_receipt_reader(store)
+cursor = None
+while True:
+    page = await reader.read_attempt_receipts(work_id=item.id, limit=20, cursor=cursor)
+    for receipt in page.receipts:
+        print(receipt.attempt_no, receipt.phase, receipt.result_code)
+    cursor = page.next_cursor
+    if cursor is None:
+        break
+```
+
+- A single `work_id` is required. Ordering is ascending by `(work_id, attempt_no, sequence)`,
+  strictly after the cursor. The default `limit` is 50 and only integers from 1 to 100 are
+  accepted. Callers can change the page size. Results contain only the receipt metadata above.
+- Use the returned `AttemptReceiptCursor` with the same database and work item, including after
+  reopening. Each page is consistent, but separate pages are not a frozen snapshot: new commits
+  after the anchor can appear on later pages. `next_cursor=None` means no more rows were visible
+  on that read; start at the first page to refresh later. Cursors are not authorization credentials.
+- `require_attempt_receipt_reader` raises `AttemptReceiptUnsupportedError` for unsupported stores
+  such as `InMemoryWorkStore`. Callers can also probe `isinstance(store, AttemptReceiptReader)`.
+  Invalid page sizes and unusable or mismatched cursors (including anchors removed by `prune`)
+  raise `WorkConfigurationError`. An initial read for a nonexistent item raises `WorkNotFoundError`.
+- Existing work items may have no receipts. Empty history does not mean the work never ran, and
+  the reader never backfills or infers events. Reads do not modify data or require migration;
+  rolling back to the receipt-writing version leaves existing receipts intact.
 
 ## Configuration and defaults
 
