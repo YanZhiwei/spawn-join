@@ -6,8 +6,8 @@ profiles:
     node: architecture-design
     entrypoint: .agents/skills/how/SKILL.md
 
-  # Completed, verified candidates: Alibaba Open Code Review (native mode).
+  # Completed, verified candidates: Alibaba Open Code Review (delegation mode, host model).
   - id: alibaba-open-code-review
     mode: handoff
     node: ready-for-review
-    entrypoint: .agents/skills/open-code-review/SKILL.md
+    entrypoint: .agents/skills/open-code-review-delegate/SKILL.md
