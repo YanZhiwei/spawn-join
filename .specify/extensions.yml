@@ -13,15 +13,6 @@ settings:
   auto_execute_hooks: true
 hooks:
   before_plan:
-  - extension: decision
-    command: speckit.decision.context
-    enabled: true
-    optional: false
-    priority: 10
-    prompt: Execute speckit.decision.context?
-    description: Read applicable Git-tracked ADRs and return design constraints to
-      native Plan.
-    condition: null
   - extension: project-stage-skills
     command: speckit.project-stage-skills.architecture-design
     enabled: true
@@ -30,24 +21,14 @@ hooks:
     prompt: Execute speckit.project-stage-skills.architecture-design?
     description: Check whether the current Spec needs architecture design guidance.
     condition: null
-  before_implement:
-  - extension: delivery
-    command: speckit.delivery.implement-check
+  - extension: decision
+    command: speckit.decision.context
     enabled: true
     optional: false
     priority: 10
-    prompt: Execute speckit.delivery.implement-check?
-    description: Check the native implementation choice and current scope before editing.
-    condition: null
-  after_implement:
-  - extension: delivery
-    command: speckit.delivery.review-ready
-    enabled: true
-    optional: false
-    priority: 10
-    prompt: Execute speckit.delivery.review-ready?
-    description: Prepare the candidate after authorized documentation work and before
-      any review handoff.
+    prompt: Execute speckit.decision.context?
+    description: Read applicable Git-tracked ADRs and return design constraints to
+      native Plan.
     condition: null
   after_specify:
   - extension: delivery
@@ -77,6 +58,25 @@ hooks:
     prompt: Execute speckit.delivery.tasks-check?
     description: Check critical coverage and hand off the implementation choice without
       starting it.
+    condition: null
+  before_implement:
+  - extension: delivery
+    command: speckit.delivery.implement-check
+    enabled: true
+    optional: false
+    priority: 10
+    prompt: Execute speckit.delivery.implement-check?
+    description: Check the native implementation choice and current scope before editing.
+    condition: null
+  after_implement:
+  - extension: delivery
+    command: speckit.delivery.review-ready
+    enabled: true
+    optional: false
+    priority: 10
+    prompt: Execute speckit.delivery.review-ready?
+    description: Prepare the candidate after authorized documentation work and before
+      any review handoff.
     condition: null
   before_bug_fix:
   - extension: decision
