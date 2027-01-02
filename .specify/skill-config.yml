@@ -1,10 +1,10 @@
 schema_version: "1.0"
 profiles:
-  # Architecture design on existing codebases: explain first, then critique.
-  - id: potato-how-architecture
+  # Architecture design on existing codebases: ground with how/why, sketch with arena (poteto pstack architect).
+  - id: potato-architect-architecture
     mode: handoff
     node: architecture-design
-    entrypoint: .agents/skills/how/SKILL.md
+    entrypoint: .agents/skills/architect/SKILL.md
 
   # Completed, verified candidates: Alibaba Open Code Review (delegation mode, host model).
   - id: alibaba-open-code-review
