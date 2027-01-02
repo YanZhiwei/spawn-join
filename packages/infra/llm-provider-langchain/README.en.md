@@ -27,6 +27,7 @@ It does not redefine messages, content blocks, tools, requests/responses, stream
 - [Thinking and reasoning effort](#thinking-and-reasoning-effort)
 - [Tool calling](#tool-calling)
 - [Streaming](#streaming)
+- [Invocation details (enhanced response)](#invocation-details-enhanced-response)
 - [Configuration and errors](#configuration-and-errors)
 - [Channel bridge and catalog inspection](#channel-bridge-and-catalog-inspection)
 - [Security](#security)
@@ -554,6 +555,81 @@ if __name__ == "__main__":
 `astream` yields LangChain `AIMessageChunk`; text, tool arguments, and usage metadata all come
 directly from LangChain.
 
+## Invocation details (enhanced response)
+
+Use the explicit `ainvoke_with_details()` when an application needs the answer and
+observed details for the same call. It accepts the `BaseChatModel` returned by
+`create_chat_model()` and returns the native `AIMessage` with immutable
+`InvocationDetails`, without changing the factory signature, message types, or
+ordinary calls. `protocol` must match the model's configuration; `config` and
+other arguments pass through to LangChain.
+
+```python
+from spawn_join_llm_provider import ProtocolKind
+from spawn_join_llm_provider_langchain import ainvoke_with_details
+
+result = await ainvoke_with_details(
+    model,
+    "Analyze this plan",
+    protocol=ProtocolKind.RESPONSES,
+    session_id=app_session_id,
+)
+print(result.message.text)
+print(result.details.cache_hit_rate, result.details.duration_ms)
+```
+
+With `stream=True`, it consumes the stream and aggregates an `AIMessage`, retaining
+tool calls and the protocol-appropriate final usage. `ttft_ms` records when the
+first nonblank visible text arrives, excluding reasoning-only or blank chunks. It
+is `None` when the helper does not observe visible text from a stream.
+
+With `stream=False` (the default), the helper uses LangChain's `ainvoke` with its
+native cache and streaming behavior, including streaming enabled by callbacks.
+When the model disables streaming, the helper sends a regular request and removes
+streaming-only options from caller arguments and model defaults.
+
+For a Chat Completions stream collected by the helper, explicit `stream_usage`
+controls `include_usage` while preserving sibling fields in `stream_options`.
+Passing `stream_options=None` clears inherited stream options and preserves other
+`extra_body` fields and explicit caller settings. Usage settings originate from
+LangChain, the configured model, or the caller. Native model exceptions and
+cancellation propagate. The helper closes the streams it consumes.
+
+This entry point does not mutate model configuration or issue extra requests.
+`request_id` is read only when response metadata already exposes response headers
+(for example when the caller sets `include_response_headers=True` on an
+OpenAI-protocol model). The Anthropic adapter currently exposes no equivalent
+public response-header switch, so its `request_id` remains `None`.
+
+- Usage comes from LangChain's `usage_metadata`, checked against raw protocol
+  responses. Chat Completions non-stream calls use raw `token_usage` from response
+  metadata, so omitted counters remain `None` while explicit zero remains `0`.
+  Chat Completions streams and Responses use LangChain-normalized values, so a
+  provider-omitted counter may appear as `0`. Anthropic `ainvoke` uses usage from
+  the returned message. For Anthropic streams collected by the helper, each field
+  uses its latest reported cumulative value and retains that value across later
+  deltas that omit it. The locked LangChain public chunk API does not expose
+  Anthropic `message_start` usage. A complete total input is available only when
+  uncached input, cache reads, and cache creation are all established; missing cache
+  components are not treated as zero. Observable but incomplete output, reasoning,
+  cache-read, or cache-creation counters remain in `InvocationDetails`, while the
+  native `AIMessage.usage_metadata` may be `None` because LangChain requires complete
+  input/total fields. A complete-message fallback keeps an explicit native zero.
+  Cache hit rate is `cache_read_tokens / input_tokens`, available only when both are
+  known, the denominator is positive, and the numerator does not exceed it.
+- Duration uses a monotonic clock from call start through complete response. The
+  caller supplies the session ID; `request_id` comes only from response headers
+  exposed in response metadata, `response_id` from the upstream response ID, and
+  `model` from the reported model name. These are independent and are not inferred
+  from one another when absent.
+- `finish_reason` is the protocol-native reason: Chat Completions
+  `finish_reason`, Anthropic `stop_reason`; Responses uses
+  `incomplete_details.reason` when present, while `response_status` preserves the
+  Responses `status` (such as `completed` or `incomplete`). Receiving an HTTP
+  response does not imply complete generation.
+- Cost, routing, byte counts, and HTTP status are not computed or inferred by this
+  entry point; they remain with metadata or the caller.
+
 ## Configuration and errors
 
 `ChatModelConfig` extends the shared `EndpointConfig`; fields are flat:
@@ -656,7 +732,8 @@ uses only protocol-package types.
 - Does not infer protocol from model names; protocol must be configured explicitly.
 - Model-file loading and environment parsing belong to this adapter; the protocol package remains
   framework-independent and gains no dependency.
-- Public API is `ChatModelConfig`, `ModelCatalog`, `ModelSummary`, `create_chat_model`,
+- Public API is `ChatModelConfig`, `ModelCatalog`, `ModelSummary`, `InvocationDetails`, `InvocationResult`, `ainvoke_with_details`,
+  `create_chat_model`,
   `load_model_catalog`, pinned by [`test_public_api.py`](tests/test_public_api.py).
 
 Internal file shapes are declared in `model_file/_input.py`. Typed helpers in `_validation.py`
