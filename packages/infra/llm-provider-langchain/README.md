@@ -25,6 +25,7 @@
 - [思考与思考强度](#思考与思考强度)
 - [工具调用](#工具调用)
 - [流式输出](#流式输出)
+- [调用详情（增强返回）](#调用详情增强返回)
 - [配置与错误](#配置与错误)
 - [渠道桥接与目录检视](#渠道桥接与目录检视)
 - [安全](#安全)
@@ -520,6 +521,77 @@ if __name__ == "__main__":
 `astream` 产生 LangChain `AIMessageChunk`；文本、工具参数和 usage 元数据都直接来自
 LangChain。
 
+## 调用详情（增强返回）
+
+需要把回答和本次调用的观测信息一起返回时，使用显式的 `ainvoke_with_details()`。
+它接受 `create_chat_model()` 返回的 `BaseChatModel`，返回原生 `AIMessage` 和不可变的
+`InvocationDetails`，不改变工厂签名、消息类型或原有调用方式。`protocol` 必须与模型的
+配置一致。`config` 和其余参数透传给 LangChain。
+
+```python
+from spawn_join_llm_provider import ProtocolKind
+from spawn_join_llm_provider_langchain import ainvoke_with_details
+
+result = await ainvoke_with_details(
+    model,
+    "分析这个方案",
+    protocol=ProtocolKind.RESPONSES,
+    session_id=app_session_id,
+)
+print(result.message.text)
+print(result.details.cache_hit_rate, result.details.duration_ms)
+```
+
+### 调用模式
+
+- `stream=True` 会消费完整流并聚合为 `AIMessage`，保留工具调用和协议适用的最终用量。首个非空
+  可见正文到达时记录 `ttft_ms`；纯推理和空白片段不计入。没有观察到可见正文时，`ttft_ms`
+  为 `None`。
+- `stream=False`（默认）调用 LangChain 的 `ainvoke`，保留原生缓存和流式行为，包括回调触发的
+  流式调用。
+- 模型禁用流式时，`stream=True` 回退为普通请求，`ttft_ms` 为 `None`；普通请求不会携带调用
+  参数或模型默认值中的流式专用选项。
+
+### 流式选项
+
+对于本入口消费的 Chat Completions 流：
+
+- `stream_usage` 控制 `include_usage`，并保留 `stream_options` 中的其他字段。
+- `stream_options=None` 清除继承的流式选项，同时保留 `extra_body` 的其他字段和调用方明确传入的配置。
+- 用量选项由 LangChain、模型配置或调用方提供；本入口不额外注入。原生模型异常和取消继续传播，
+  本入口会关闭它消费的流。
+- 本入口不修改模型配置，也不额外发起请求。
+
+### 用量与缓存
+
+| 协议 / 模式 | 用量规则 |
+|---|---|
+| Chat Completions 普通调用 | 从响应元数据的原始 `token_usage` 读取；缺失值为 `None`，显式零保留为 `0`。 |
+| Chat Completions 流式调用、Responses | 使用 LangChain 归一化值；Provider 未报告的计数可能显示为 `0`。 |
+| Anthropic 普通调用 | 使用返回消息中的用量；缺失的缓存字段保持 `None`。 |
+| Anthropic 流式调用 | 使用 usage delta 报告的累计值；逐字段取最新值，后续 delta 省略的字段沿用之前的值。锁定版 LangChain 的公开 chunk 不暴露 `message_start` usage。 |
+
+Anthropic 流式调用只有在实际 usage delta 提供相应数据时才记录输入和缓存字段，缺失的 cache 组件
+不会被当作零。只有 uncached input、cache read 和 cache creation 的总输入口径都能建立时，才提供
+`input_tokens` 与 `cache_hit_rate`。可观测但不完整的输出、reasoning、cache read 或 cache creation
+仍会保留在 `InvocationDetails`；原生 `AIMessage.usage_metadata` 可能为 `None`，因为 LangChain
+要求完整的 total/input 字段。完整消息回退沿用原生用量，包括显式零值。
+
+`cache_hit_rate` 的计算方式是 `cache_read_tokens / input_tokens`；仅当分子和分母已知、分母为正且
+分子不超过分母时提供。
+
+### 标识与结束状态
+
+| 字段 | 规则 |
+|---|---|
+| `duration_ms` | 使用单调时钟，测量从调用开始到完整响应到达的耗时。 |
+| `session_id` | 由调用方传入，不从其他 ID 推断。 |
+| `request_id` | 仅在响应元数据暴露响应头时读取，例如 OpenAI 协议模型设置 `include_response_headers=True`。Anthropic 适配器没有对应的公开开关，因此保持 `None`。 |
+| `response_id` / `model` | 分别取上游响应 ID 和响应报告的模型名；缺失时保持 `None`。 |
+| `finish_reason` | 使用协议原生结束原因：Chat Completions 的 `finish_reason`、Anthropic 的 `stop_reason`；Responses 使用存在时的 `incomplete_details.reason`。 |
+| `response_status` | 保留 Responses 的原始 `status`，例如 `completed` 或 `incomplete`。收到 HTTP 响应不代表生成完整。 |
+| 费用、路由、字节数、HTTP 状态码 | 本入口不计算或推断，仍由元数据或调用方处理。 |
+
 ## 配置与错误
 
 `ChatModelConfig` 继承共享 `EndpointConfig`，字段是扁平的：
@@ -609,8 +681,9 @@ model = create_chat_model(config, api_key="sk-...")
 - 不实现真实 channel HTTP、pool、路由、健康选路或 HTTP 连接池。
 - 不根据模型名称推断协议；协议必须显式配置。
 - 模型文件加载与环境变量解析归本适配包；协议包保持框架无关且不新增依赖。
-- 公共 API 为 `ChatModelConfig`、`ModelCatalog`、`ModelSummary`、`create_chat_model`、
-  `load_model_catalog`，由 [`test_public_api.py`](tests/test_public_api.py) 固定。
+- 公共 API 为 `ChatModelConfig`、`InvocationDetails`、`InvocationResult`、`ModelCatalog`、
+  `ModelSummary`、`ainvoke_with_details`、`create_chat_model`、`load_model_catalog`，由
+  [`test_public_api.py`](tests/test_public_api.py) 固定。
 
 模型文件的内部字段结构集中声明在 `model_file/_input.py`，由 `_validation.py` 的有类型
 helper 统一检查结构和严格值类型，再由 `_schema.py` 组装现有配置对象。严格读取和 Pydantic

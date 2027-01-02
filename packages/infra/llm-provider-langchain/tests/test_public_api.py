@@ -4,8 +4,11 @@ import spawn_join_llm_provider_langchain as adapter
 
 EXPECTED_EXPORTS = [
     "ChatModelConfig",
+    "InvocationDetails",
+    "InvocationResult",
     "ModelCatalog",
     "ModelSummary",
+    "ainvoke_with_details",
     "create_chat_model",
     "load_model_catalog",
 ]
