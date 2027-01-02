@@ -578,57 +578,58 @@ print(result.message.text)
 print(result.details.cache_hit_rate, result.details.duration_ms)
 ```
 
-With `stream=True`, it consumes the stream and aggregates an `AIMessage`, retaining
-tool calls and the protocol-appropriate final usage. `ttft_ms` records when the
-first nonblank visible text arrives, excluding reasoning-only or blank chunks. It
-is `None` when the helper does not observe visible text from a stream.
+### Call modes
 
-With `stream=False` (the default), the helper uses LangChain's `ainvoke` with its
-native cache and streaming behavior, including streaming enabled by callbacks.
-When the model disables streaming, the helper sends a regular request and removes
-streaming-only options from caller arguments and model defaults.
+- With `stream=True`, the helper consumes the complete stream and aggregates an `AIMessage`, retaining
+  tool calls and the protocol-appropriate final usage. It records `ttft_ms` when the first nonblank
+  visible text arrives; reasoning-only and blank chunks do not count. `ttft_ms` is `None` when no
+  visible text is observed.
+- With `stream=False` (the default), it calls LangChain's `ainvoke` and preserves native cache and
+  streaming behavior, including streaming enabled by callbacks.
+- When the model disables streaming, `stream=True` falls back to a regular request with `ttft_ms=None`;
+  streaming-only options from caller arguments and model defaults are not sent with that request.
 
-For a Chat Completions stream collected by the helper, explicit `stream_usage`
-controls `include_usage` while preserving sibling fields in `stream_options`.
-Passing `stream_options=None` clears inherited stream options and preserves other
-`extra_body` fields and explicit caller settings. Usage settings originate from
-LangChain, the configured model, or the caller. Native model exceptions and
-cancellation propagate. The helper closes the streams it consumes.
+### Streaming options
 
-This entry point does not mutate model configuration or issue extra requests.
-`request_id` is read only when response metadata already exposes response headers
-(for example when the caller sets `include_response_headers=True` on an
-OpenAI-protocol model). The Anthropic adapter currently exposes no equivalent
-public response-header switch, so its `request_id` remains `None`.
+For a Chat Completions stream consumed by this entry point:
 
-- Usage comes from LangChain's `usage_metadata`, checked against raw protocol
-  responses. Chat Completions non-stream calls use raw `token_usage` from response
-  metadata, so omitted counters remain `None` while explicit zero remains `0`.
-  Chat Completions streams and Responses use LangChain-normalized values, so a
-  provider-omitted counter may appear as `0`. Anthropic `ainvoke` uses usage from
-  the returned message. For Anthropic streams collected by the helper, each field
-  uses its latest reported cumulative value and retains that value across later
-  deltas that omit it. The locked LangChain public chunk API does not expose
-  Anthropic `message_start` usage. A complete total input is available only when
-  uncached input, cache reads, and cache creation are all established; missing cache
-  components are not treated as zero. Observable but incomplete output, reasoning,
-  cache-read, or cache-creation counters remain in `InvocationDetails`, while the
-  native `AIMessage.usage_metadata` may be `None` because LangChain requires complete
-  input/total fields. A complete-message fallback keeps an explicit native zero.
-  Cache hit rate is `cache_read_tokens / input_tokens`, available only when both are
-  known, the denominator is positive, and the numerator does not exceed it.
-- Duration uses a monotonic clock from call start through complete response. The
-  caller supplies the session ID; `request_id` comes only from response headers
-  exposed in response metadata, `response_id` from the upstream response ID, and
-  `model` from the reported model name. These are independent and are not inferred
-  from one another when absent.
-- `finish_reason` is the protocol-native reason: Chat Completions
-  `finish_reason`, Anthropic `stop_reason`; Responses uses
-  `incomplete_details.reason` when present, while `response_status` preserves the
-  Responses `status` (such as `completed` or `incomplete`). Receiving an HTTP
-  response does not imply complete generation.
-- Cost, routing, byte counts, and HTTP status are not computed or inferred by this
-  entry point; they remain with metadata or the caller.
+- `stream_usage` controls `include_usage` while preserving the other `stream_options` fields.
+- `stream_options=None` clears inherited stream options while preserving other `extra_body` fields and
+  explicit caller settings.
+- Usage options come from LangChain, the model configuration, or the caller; this entry point does not
+  inject them. Native model exceptions and cancellation propagate, and consumed streams are closed.
+- The entry point does not mutate model configuration or issue extra requests.
+
+### Usage and cache
+
+| Protocol / mode | Usage rule |
+|---|---|
+| Chat Completions non-stream call | Reads raw `token_usage` from response metadata; omitted counters remain `None`, while explicit zero remains `0`. |
+| Chat Completions stream and Responses | Uses LangChain-normalized values; a provider-omitted counter may appear as `0`. |
+| Anthropic non-stream call | Uses usage from the returned message; missing cache fields remain `None`. |
+| Anthropic stream | Uses cumulative values reported by usage deltas; each field takes its latest value, and later deltas that omit the field retain the previous value. The locked LangChain public chunk API does not expose `message_start` usage. |
+
+For Anthropic streams, input and cache fields are reported only when the corresponding usage delta is
+observed; missing cache components are not treated as zero. `input_tokens` and `cache_hit_rate` are
+available only when uncached input, cache reads, and cache creation establish the complete input total.
+Observable but incomplete output, reasoning, cache-read, or cache-creation counters remain in
+`InvocationDetails`. Native `AIMessage.usage_metadata` may be `None` because LangChain requires complete
+input/total fields. A complete-message fallback preserves native usage, including an explicit zero.
+
+`cache_hit_rate` is `cache_read_tokens / input_tokens`, and is available only when both values are known,
+the denominator is positive, and the numerator does not exceed it.
+
+### IDs and outcome
+
+| Field | Rule |
+|---|---|
+| `duration_ms` | Uses a monotonic clock from call start through the complete response. |
+| `session_id` | Supplied by the caller and never inferred from another ID. |
+| `request_id` | Read only from response headers exposed in response metadata, for example with `include_response_headers=True` on an OpenAI-protocol model. The Anthropic adapter has no equivalent public switch, so it remains `None`. |
+| `response_id` / `model` | Taken independently from the upstream response ID and reported model name; absent values remain `None`. |
+| `finish_reason` | Uses the protocol-native reason: Chat Completions `finish_reason`, Anthropic `stop_reason`, or Responses `incomplete_details.reason` when present. |
+| `response_status` | Preserves the raw Responses `status`, such as `completed` or `incomplete`. Receiving an HTTP response does not imply complete generation. |
+| Cost, routing, byte counts, and HTTP status | Not computed or inferred by this entry point; they remain with metadata or the caller. |
 
 ## Configuration and errors
 

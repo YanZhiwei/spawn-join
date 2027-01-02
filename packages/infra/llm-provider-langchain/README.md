@@ -542,43 +542,55 @@ print(result.message.text)
 print(result.details.cache_hit_rate, result.details.duration_ms)
 ```
 
-`stream=True` 会消费完整流并聚合为 `AIMessage`，保留工具调用和协议适用的最终用量；首段
-可见正文到达时记录首字耗时 `ttft_ms`。首字耗时只衡量用户可见文本，不包含纯推理或空白
-片段。本入口未从流中观察到可见正文时，`ttft_ms` 为 `None`。
+### 调用模式
 
-`stream=False` 是默认值，调用 LangChain 的 `ainvoke`，沿用其原生缓存和流式行为，
-包括回调触发的流式调用。模型禁用流式时，本入口发送普通请求，并移除调用参数和模型
-默认值中仅用于流式的选项。
+- `stream=True` 会消费完整流并聚合为 `AIMessage`，保留工具调用和协议适用的最终用量。首个非空
+  可见正文到达时记录 `ttft_ms`；纯推理和空白片段不计入。没有观察到可见正文时，`ttft_ms`
+  为 `None`。
+- `stream=False`（默认）调用 LangChain 的 `ainvoke`，保留原生缓存和流式行为，包括回调触发的
+  流式调用。
+- 模型禁用流式时，`stream=True` 回退为普通请求，`ttft_ms` 为 `None`；普通请求不会携带调用
+  参数或模型默认值中的流式专用选项。
 
-对本入口消费的 Chat Completions 流，调用级 `stream_usage` 控制 `include_usage`，并保留
-`stream_options` 中的其他字段。`stream_options=None` 会清除继承的流式选项，同时保留
-`extra_body` 的其他字段和调用方明确传入的配置。用量选项由 LangChain、模型配置或调用方
-提供。原生模型异常和取消继续传播，本入口关闭由它消费的流。
+### 流式选项
 
-本入口不修改模型配置，也不额外发起请求。`request_id` 只在响应元数据已经暴露响应头时读取
-（例如调用方在 OpenAI 协议模型上设置 `include_response_headers=True`）；Anthropic 适配器
-当前没有对应的公开响应头开关，因此其 `request_id` 保持 `None`。
+对于本入口消费的 Chat Completions 流：
 
-- 用量取自 LangChain 的 `usage_metadata`，按协议核对原始响应。Chat Completions 普通调用
-  使用响应元数据中的原始 `token_usage`，可以区分缺失值 `None` 和显式零；Chat Completions
-  流式调用与 Responses 使用 LangChain 归一化值，Provider 未报告的计数可能显示为 `0`。
-  Anthropic `ainvoke` 使用返回消息中的用量。本入口消费 Anthropic 流时，逐字段取最新的
-  累计值，后续 delta 省略的字段沿用之前观察到的值。锁定版 LangChain
-  不会把 Anthropic `message_start` usage 暴露到公开 chunk，因此只在 usage delta 报告时提供
-  输入/缓存字段；真实流中归一化的零输入且没有缓存明细按未知处理，完整消息回退保留原生零值。
-  只有在 uncached input、cache read 和 cache creation 的总输入口径均可建立时，才提供
-  `input_tokens` 与 `cache_hit_rate`；缺失的 cache 组件不会被当作零。可观测但不完整的输出、
-  reasoning、cache read 或 cache creation 仍会保留在 `InvocationDetails`，而原生
-  `AIMessage.usage_metadata` 可能为 `None`，因为 LangChain 要求它的 total/input 字段完整。
-  缓存命中率为 `cache_read_tokens / input_tokens`，仅当分子分母已知、分母为正且分子不超过分母时提供。
-- 耗时使用单调时钟，从调用开始至完整响应到达。会话 ID 由调用方传入；`request_id` 仅取
-  响应元数据中暴露的响应头，`response_id` 取上游响应 ID，`model` 取响应报告的模型名。
-  三者互相独立，缺失时不从其他字段推断。
-- `finish_reason` 为协议原生结束原因：Chat Completions 的 `finish_reason`、Anthropic 的
-  `stop_reason`；Responses 使用 `incomplete_details.reason`（存在时），`response_status`
-  保留 Responses 的原始 `status`（如 `completed` / `incomplete`）。成功收到 HTTP 响应不
-  代表生成完整。
-- 费用、路由、字节数和 HTTP 状态码不在本入口计算或推断，仍由元数据或调用方处理。
+- `stream_usage` 控制 `include_usage`，并保留 `stream_options` 中的其他字段。
+- `stream_options=None` 清除继承的流式选项，同时保留 `extra_body` 的其他字段和调用方明确传入的配置。
+- 用量选项由 LangChain、模型配置或调用方提供；本入口不额外注入。原生模型异常和取消继续传播，
+  本入口会关闭它消费的流。
+- 本入口不修改模型配置，也不额外发起请求。
+
+### 用量与缓存
+
+| 协议 / 模式 | 用量规则 |
+|---|---|
+| Chat Completions 普通调用 | 从响应元数据的原始 `token_usage` 读取；缺失值为 `None`，显式零保留为 `0`。 |
+| Chat Completions 流式调用、Responses | 使用 LangChain 归一化值；Provider 未报告的计数可能显示为 `0`。 |
+| Anthropic 普通调用 | 使用返回消息中的用量；缺失的缓存字段保持 `None`。 |
+| Anthropic 流式调用 | 使用 usage delta 报告的累计值；逐字段取最新值，后续 delta 省略的字段沿用之前的值。锁定版 LangChain 的公开 chunk 不暴露 `message_start` usage。 |
+
+Anthropic 流式调用只有在实际 usage delta 提供相应数据时才记录输入和缓存字段，缺失的 cache 组件
+不会被当作零。只有 uncached input、cache read 和 cache creation 的总输入口径都能建立时，才提供
+`input_tokens` 与 `cache_hit_rate`。可观测但不完整的输出、reasoning、cache read 或 cache creation
+仍会保留在 `InvocationDetails`；原生 `AIMessage.usage_metadata` 可能为 `None`，因为 LangChain
+要求完整的 total/input 字段。完整消息回退沿用原生用量，包括显式零值。
+
+`cache_hit_rate` 的计算方式是 `cache_read_tokens / input_tokens`；仅当分子和分母已知、分母为正且
+分子不超过分母时提供。
+
+### 标识与结束状态
+
+| 字段 | 规则 |
+|---|---|
+| `duration_ms` | 使用单调时钟，测量从调用开始到完整响应到达的耗时。 |
+| `session_id` | 由调用方传入，不从其他 ID 推断。 |
+| `request_id` | 仅在响应元数据暴露响应头时读取，例如 OpenAI 协议模型设置 `include_response_headers=True`。Anthropic 适配器没有对应的公开开关，因此保持 `None`。 |
+| `response_id` / `model` | 分别取上游响应 ID 和响应报告的模型名；缺失时保持 `None`。 |
+| `finish_reason` | 使用协议原生结束原因：Chat Completions 的 `finish_reason`、Anthropic 的 `stop_reason`；Responses 使用存在时的 `incomplete_details.reason`。 |
+| `response_status` | 保留 Responses 的原始 `status`，例如 `completed` 或 `incomplete`。收到 HTTP 响应不代表生成完整。 |
+| 费用、路由、字节数、HTTP 状态码 | 本入口不计算或推断，仍由元数据或调用方处理。 |
 
 ## 配置与错误
 
