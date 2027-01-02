@@ -7,5 +7,6 @@ description: Offer the configured architecture Skill when the active design need
 <!-- Config: .specify/extensions/project-stage-skills/ -->
 Use the Plan caller's active Spec and architecture scope. Apply
 `speckit.delivery.skill mode=handoff node=architecture-design` in this context.
-Read the installed `.specify/extensions/delivery/commands/speckit.delivery.skill.md`
-and `.specify/templates/stage-hooks/routing.md` under Delivery when command dispatch is unavailable.
+When command dispatch is unavailable, read
+`.specify/extensions/delivery/commands/speckit.delivery.skill.md` and
+`.specify/extensions/delivery/templates/stage-hooks/routing.md`.

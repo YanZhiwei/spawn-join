@@ -16,7 +16,7 @@
 <!-- sd-section: driving-conventions -->
 ## 2. 驱动约定
 
-先按 [质量门](quality-gates.md#1-本地验收入口) 同步指定包，再运行匹配场景。核对输出、用户动作和副作用。发生写入时用报告或另一个只读入口检查状态。保留证据后清理本场景创建的资源。
+先按 [质量门](quality-gates.md#1-路径匹配与检查入口) 同步指定包，再运行匹配场景。核对输出、用户动作和副作用。发生写入时用报告或另一个只读入口检查状态。保留证据后清理本场景创建的资源。
 
 <!-- sd-section: scenario-index -->
 ## 3. 场景索引
@@ -66,7 +66,7 @@ uv run --locked --no-sync --directory packages/apps/personal-agent python exampl
 
 ### V-005 Personal Agent MCP
 
-按 [质量门的 MCP 命令](quality-gates.md#1-本地验收入口) 同步 `[mcp]` 后运行宿主测试。核对本地 fixture 的工具发现、显式审批、degraded 和 required 失败路径均实际执行，且没有因缺少 MCP 依赖被跳过。测试只使用配套夹具和临时资源，由 pytest 和宿主负责结束会话。
+按 [质量门的 MCP 命令](quality-gates.md#1-路径匹配与检查入口) 同步 `[mcp]` 后运行宿主测试。核对本地 fixture 的工具发现、显式审批、degraded 和 required 失败路径均实际执行，且没有因缺少 MCP 依赖被跳过。测试只使用配套夹具和临时资源，由 pytest 和宿主负责结束会话。
 
 <!-- sd-section: maintenance -->
 ## 5. 维护
